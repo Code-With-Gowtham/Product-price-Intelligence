@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Compare prices — NEXBUY</title>
+  <link rel="stylesheet" href="/css/styles.css?v=20">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="NEXBUY home"><span class="brand-mark">N</span><span>NEXBUY</span></a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="/">Discover</a><a class="active" href="/search.html">Compare prices</a><a href="/wishlist.html">Watchlist</a><a href="/basket.html">Basket</a><a href="/assistant.html">Assistant</a>
+    </nav>
+    <div class="top-actions"><a class="icon-link" href="/analytics.html">Insights</a><div id="authActions"></div></div>
+  </header>
+  <main class="content">
+    <div class="page-intro">
+      <p class="eyebrow">PRICE COMPARISON</p>
+      <h1>Find the right offer.</h1>
+      <p class="page-lead">Search across Amazon, Flipkart, Blinkit and Zepto. We’ll show the offers returned for your search.</p>
+    </div>
+    <form id="searchForm" class="search-box compact">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input id="searchInput" name="q" placeholder="Search a product or brand" autocomplete="off" aria-label="Search a product">
+      <button type="submit">Search <span aria-hidden="true">→</span></button>
+    </form>
+    <div class="filter-row">
+      <span>Compare stores</span>
+      <div id="platformFilters" class="platform-filters" aria-label="Choose stores"></div>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">Enter a product to see current offers.</div>
+    <div id="results" class="results">
+      <div class="empty-state search-empty"><span class="empty-search-icon">⌕</span><strong>Your comparison starts here</strong><p>Search for something you need to see the offers returned by each store.</p></div>
+    </div>
+    <section class="recommendation-section search-recommendations" id="recommendationSection" data-auth-prompt="true" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">PERSONALIZED DISCOVERY</p><h2>Picked for your profile</h2></div>
+        <a class="text-link" href="/profile.html">Your profile <span>↗</span></a>
+      </div>
+      <p class="recommendation-context">Suggestions based on your signup profile.</p>
+      <div class="feature-grid recommendation-grid" id="recommendationGrid"></div>
+    </section>
+  </main>
+  <footer class="site-footer"><a class="brand" href="/"><span class="brand-mark">N</span><span>NEXBUY</span></a><span>Offer availability and prices may change by store and location.</span><div><a href="/profile.html">Account</a><a href="/analytics.html">Insights</a></div></footer>
+  <script src="/js/app.js?v=10"></script>
+</body>
+</html>

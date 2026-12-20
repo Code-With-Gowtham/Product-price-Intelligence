@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="Compare product prices across Amazon, Flipkart, Blinkit and Zepto with NEXBUY.">
+  <title>NEXBUY — Shop smarter</title>
+  <link rel="stylesheet" href="/css/styles.css?v=20">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="NEXBUY home"><span class="brand-mark">N</span><span>NEXBUY</span></a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a class="active" href="/">Discover</a><a href="/search.html">Compare prices</a><a href="/wishlist.html">Watchlist</a><a href="/basket.html">Basket</a><a href="/assistant.html">Assistant</a>
+    </nav>
+    <div class="top-actions">
+      <a class="icon-link" href="/analytics.html">Insights</a>
+      <div id="authActions"></div>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-copy-block">
+        <div class="eyebrow"><span class="eyebrow-line"></span> A clearer way to shop online</div>
+        <h1>Better buys start<br>with <span>better insight.</span></h1>
+        <p class="hero-copy">One search brings together prices from Amazon, Flipkart, Blinkit and Zepto—so you can choose with confidence.</p>
+        <form id="searchForm" class="search-box">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="searchInput" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search products">
+          <button type="submit">Compare prices <span aria-hidden="true">→</span></button>
+        </form>
+        <div class="popular"><button data-query="Milk">Milk</button><button data-query="iPhone">iPhone</button><button data-query="Rice">Rice</button><button data-query="Coffee">Coffee</button></div>
+        <div class="hero-trust"><span class="trust-check">✓</span> Live offers <span class="trust-divider">·</span> Clear comparisons <span class="trust-divider">·</span> No made-up prices</div>
+      </div>
+      <div class="hero-visual" aria-label="NEXBUY compares product offers across stores">
+        <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
+        <div class="visual-core"><span class="core-spark">✳</span><span>Find your<br><strong>best match</strong></span></div>
+        <div class="store-node node-amazon"><span class="store-icon amazon-store-logo"><img src="/assets/stores/amazon.svg" alt="Amazon" decoding="async"></span><i></i></div>
+        <div class="store-node node-flipkart"><span class="store-icon"><img src="/assets/stores/flipkart.png" alt="" decoding="async"></span><span>Flipkart</span><i></i></div>
+        <div class="store-node node-blinkit"><span class="store-icon"><img src="/assets/stores/blinkit.png" alt="" decoding="async"></span><span>Blinkit</span><i></i></div>
+        <div class="store-node node-zepto"><span class="store-icon"><img src="/assets/stores/zepto.png" alt="" decoding="async"></span><span>Zepto</span><i></i></div>
+        <div class="visual-caption"><span class="caption-dot"></span> Four stores. One smarter decision.</div>
+      </div>
+    </section>
+
+    <section class="platform-strip" aria-label="Supported stores">
+      <span>Compare across</span>
+      <div class="platform-wordmarks">
+        <b class="amazon-wordmark"><img src="/assets/stores/amazon.svg" alt="Amazon" decoding="async"></b>
+        <b><img src="/assets/stores/flipkart.png" alt="" decoding="async">Flipkart</b>
+        <b class="blink-word"><img src="/assets/stores/blinkit.png" alt="" decoding="async">Blinkit</b>
+        <b class="zepto-word"><img src="/assets/stores/zepto.png" alt="" decoding="async">Zepto</b>
+      </div>
+      <span class="platform-note">Availability and prices may vary by location.</span>
+    </section>
+
+    <section class="section how-section">
+      <div class="section-heading">
+        <div><p class="eyebrow">YOUR SHOPPING, SIMPLIFIED</p><h2>Less tab-hopping.<br><span>More confidence.</span></h2></div>
+        <p>Make the right call with a side-by-side view of the details that matter.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card"><span class="feature-number">01</span><div class="feature-icon icon-search">⌕</div><h3>Search once</h3><p>Look up a product in one place and see matching offers from supported stores.</p><a href="/search.html">Explore search <span>↗</span></a></article>
+        <article class="feature-card"><span class="feature-number">02</span><div class="feature-icon icon-match">◎</div><h3>Compare clearly</h3><p>Review product details, availability and listed prices side by side.</p><a href="/search.html">See how it works <span>↗</span></a></article>
+        <article class="feature-card"><span class="feature-number">03</span><div class="feature-icon icon-you">✳</div><h3>Make it yours</h3><p>Get product suggestions tailored to your profile and keep an eye on items you care about.</p><a href="/wishlist.html">Build your watchlist <span>↗</span></a></article>
+      </div>
+    </section>
+
+    <section class="recommendation-section" id="recommendationSection" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">SELECTED FOR YOU</p><h2>Your next great find.</h2></div>
+        <a class="text-link" href="/profile.html">Your profile <span>↗</span></a>
+      </div>
+      <div class="feature-grid recommendation-grid" id="recommendationGrid"></div>
+    </section>
+
+    <section class="closing-banner">
+      <div><p class="eyebrow">SHOP WITH A LITTLE MORE CLARITY</p><h2>Your next search<br>could save you a scroll.</h2></div>
+      <a href="/search.html" class="button button-light">Start comparing <span>→</span></a>
+      <div class="banner-decoration">N</div>
+    </section>
+  </main>
+  <footer class="site-footer"><a class="brand" href="/"><span class="brand-mark">N</span><span>NEXBUY</span></a><span>Search once. Compare everywhere. Buy smarter.</span><div><a href="/profile.html">Account</a><a href="/analytics.html">Insights</a></div></footer>
+  <script src="/js/app.js?v=8"></script>
+</body>
+</html>
