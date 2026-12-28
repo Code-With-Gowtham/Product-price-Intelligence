@@ -46,9 +46,19 @@ class BasketRequest(BaseModel):
     product_ids: list[int] = Field(default_factory=list, max_length=50)
 
 
+class ChatContext(BaseModel):
+    """What the last answer was about, sent back so "on Zepto?" is understood."""
+    topic: str = Field(min_length=1, max_length=200)
+    goal: Literal["cheapest", "value", "rated", "deals", "stores", "check", "wait", "drop", "history", "dearest"] = "cheapest"
+    stores: list[Literal["Amazon", "Flipkart", "BlinkIt", "Zepto"]] = Field(default_factory=list, max_length=4)
+    low: float | None = Field(default=None, ge=0, le=100_000_000)
+    high: float | None = Field(default=None, ge=0, le=100_000_000)
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     message: str = Field(min_length=1, max_length=500)
+    context: ChatContext | None = None
 
 
 class ProfileUpdateRequest(BaseModel):

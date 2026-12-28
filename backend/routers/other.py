@@ -11,7 +11,8 @@ from ..models import PriceAlert, PriceHistory, Product, ProductInteraction, Sear
 from ..schemas import (AlertRequest, BasketRequest, ChatRequest, CompareRequest, NightlyRefreshUpdate,
                        RecommendationInteractionRequest, RoleUpdateRequest)
 from ..scheduler.jobs import nightly_refresh_status, set_nightly_refresh
-from ..routers.auth import get_city, get_current_user
+from ..routers.auth import get_city, get_current_user, get_optional_current_user
+from ..services.assistant import answer
 from ..services.cities import seen_in
 from ..services.price_tracking import PRICE_MAX_AGE_DAYS, is_buyable, is_current
 from ..services.product_matching import match_products, split_with_match
@@ -445,195 +446,11 @@ def compare_products(payload: CompareRequest, db: Session = Depends(get_db), cit
     }
 
 
-_CHAT_STOP_WORDS = {
-    "a", "an", "the", "is", "are", "was", "of", "for", "to", "in", "on", "at", "and", "or", "me", "my", "i",
-    "what", "whats", "which", "where", "when", "how", "much", "many", "does", "do", "can", "you", "show",
-    "find", "tell", "price", "prices", "cost", "costs", "cheapest", "cheap", "lowest", "best", "buy", "deal",
-    "deals", "offer", "offers", "compare", "please", "about", "get", "it", "this", "that", "now", "today",
-    "cheaper", "costlier", "than", "vs", "versus", "should", "store", "stores", "online", "better", "there",
-    "have", "has", "any", "with", "under", "below", "less", "within", "upto", "up", "rs", "inr", "rupees", "want",
-    "need", "looking", "some", "good", "from", "site", "app", "would", "could", "be", "shop", "rate", "rates",
-    "costs", "cost", "lowest", "low", "available", "currently", "right", "between",
-}
-_CHAT_GREETINGS = {"hi", "hii", "hello", "hey", "heya", "namaste", "yo", "thanks", "thank", "thankyou", "ok", "okay",
-                   "bye", "help", "hlo", "helo", "good", "morning", "evening", "afternoon", "there", "can", "you", "do",
-                   "what", "how", "are", "work", "works", "use", "u"}
-_CHAT_STORES = {"amazon": "Amazon", "flipkart": "Flipkart", "blinkit": "BlinkIt", "zepto": "Zepto"}
-# "under 2000", "below ₹50k", "within 1.5 lakh". Not a budget: "Pro Max 256" (a model name), "under 5 kg" (a size).
-_CHAT_BUDGET = re.compile(
-    r"\b(?:under|below|less than|within|up ?to|(?<!pro )max|maximum)\s*(?:rs\.?|₹|inr)?\s*(\d[\d,]*(?:\.\d+)?)"
-    r"(?:\s*(k|thousand|lakhs?|lacs?)\b|\b(?!\s*(?:gb|tb|kgs?|g|gms?|grams?|ml|l|ltrs?|lit(?:re|er)s?|inch(?:es)?|cm|mm|mah|mp|w|hz|pcs?|pieces?|%)(?![a-z])))",
-    re.IGNORECASE)
-_BUDGET_UNITS = {"k": 1_000, "thousand": 1_000, "lakh": 100_000, "lac": 100_000}
-_CHAT_HELP = ("Hi! I answer from prices NEXBUY has recorded. Tell me a product, for example “milk” or “iPhone 17”, "
-              "and I’ll show the lowest prices. You can also ask “is iPhone 17 cheaper on Amazon or Flipkart?” "
-              "or “earbuds under 2000”.")
-
-
-def _inr(value: float) -> str:
-    """Indian digit grouping, as on the rest of the site: 130900 -> "1,30,900"."""
-    whole = str(int(round(value)))
-    if len(whole) <= 3:
-        return whole
-    head, tail = whole[:-3], whole[-3:]
-    groups = []
-    while len(head) > 2:
-        groups.insert(0, head[-2:])
-        head = head[:-2]
-    return ",".join(([head] if head else []) + groups) + "," + tail
-
-
-def _join_storage(text: str) -> str:
-    """"256 GB" and "256GB" read as the same word."""
-    return re.sub(r"(\d)\s+(gb|tb)\b", r"\1\2", text, flags=re.IGNORECASE)
-
-
-def _chat_matches(product: Product, words: list[str]) -> int:
-    """How many asked words the product names as whole words ("tea" is not in "steam")."""
-    name_words = {_chat_stem(word) for word in re.findall(r"[a-z0-9]+", _join_storage(f"{product.name} {product.brand or ''}".lower()))}
-    return sum(_chat_stem(word) in name_words for word in words)
-
-
-def _chat_stem(word: str) -> str:
-    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
-
-
 @router.post("/ai/chat")
-def ai_chat(payload: ChatRequest, db: Session = Depends(get_db), city: str = Depends(get_city)):
+def ai_chat(payload: ChatRequest, db: Session = Depends(get_db), city: str = Depends(get_city),
+            user: User | None = Depends(get_optional_current_user)):
     """Answer from prices NEXBUY has actually recorded. It never estimates or invents a price."""
-    message = payload.message.strip()
-    budget_match = _CHAT_BUDGET.search(message)
-    budget = None
-    if budget_match:
-        unit = (budget_match.group(2) or "").lower()
-        budget = float(budget_match.group(1).replace(",", "")) * _BUDGET_UNITS.get(unit if unit == "k" else unit.rstrip("s"), 1)
-    text = _CHAT_BUDGET.sub(" ", message) if budget_match else message
-    tokens = re.findall(r"[a-z0-9]+", _join_storage(text.lower()))
-    stores = [_CHAT_STORES[token] for token in dict.fromkeys(tokens) if token in _CHAT_STORES]
-    words = [word for word in tokens
-             if word not in _CHAT_STOP_WORDS and word not in _CHAT_STORES and len(word) > 1][:6]
-    reply_base = {"products": [], "powered_by": "NEXBUY Price Intelligence"}
-    if tokens and all(token in _CHAT_GREETINGS or token in _CHAT_STOP_WORDS for token in tokens) \
-            and set(tokens) & (_CHAT_GREETINGS - _CHAT_STOP_WORDS):
-        if set(tokens) & {"thanks", "thank", "thankyou"}:
-            return {"reply": "You’re welcome! Ask me about another product any time.", **reply_base}
-        if set(tokens) & {"bye"}:
-            return {"reply": "Bye! Your searches and Watchlist will be here when you come back.", **reply_base}
-        return {"reply": _CHAT_HELP, **reply_base}
-    if not words:
-        return {"reply": "Tell me a product, for example “milk” or “iPhone 17”, and I’ll show the lowest prices "
-                         "NEXBUY has recorded for it.", **reply_base}
-
-    candidates = (
-        db.query(Product)
-        .filter(or_(*[Product.name.ilike(f"%{word}%") for word in words], *[Product.brand.ilike(f"%{word}%") for word in words]))
-        .limit(600)
-        .all()
-    )
-    scored = [(product, _chat_matches(product, words)) for product in candidates]
-    best_score = max((score for _, score in scored), default=0)
-    listings = []
-    for product, score in scored:
-        if best_score == 0 or score < best_score:
-            continue
-        latest = _latest_observation(db, product.id, city)
-        if not latest or not is_buyable(latest.availability) or not latest.selling_price:
-            continue
-        if stores and latest.platform not in stores:
-            continue
-        if budget is not None and latest.selling_price > budget:
-            continue
-        listings.append({
-            "product_id": product.id, "name": product.name, "brand": product.brand, "quantity": product.quantity,
-            "platform": latest.platform, "selling_price": latest.selling_price, "availability": latest.availability,
-            "observed_at": utc_iso(latest.observed_at), "is_sample": product.is_sample,
-        })
-    topic = " ".join(words)
-    # Accessories and other shelves ("Laptop Stand", "Milk Chocolate") are not the asked product.
-    main, _related, exact = split_with_match(listings, topic)
-    listings = main
-
-    if len(stores) >= 2 and listings:
-        reply = _store_comparison(listings, stores, topic)
-        return {"reply": reply, "products": [_chat_product(item) for item in listings[:5]], "powered_by": reply_base["powered_by"]}
-
-    products = [_chat_product(item) for item in listings]
-    # "Cheapest" means best value: compare per kg / per litre when every pack size is known,
-    # otherwise a 1 kg pack always "beats" a 5 kg one.
-    units = {item["unit_price"][1] for item in products if item["unit_price"]}
-    by_unit = bool(products) and all(item["unit_price"] for item in products) and len(units) == 1
-    products.sort(key=lambda item: item["unit_price"][0] if by_unit else item["price"])
-    products = products[:5]
-
-    where = f" on {stores[0]}" if stores else ""
-    limit_text = f" under ₹{_inr(budget)}" if budget is not None else ""
-    if not products:
-        reply = (
-            f"I haven’t recorded any prices for “{topic}”{limit_text}{where} yet. Search for it on the Compare prices "
-            "page and I’ll be able to answer from those offers."
-        )
-    else:
-        lines = [
-            f"• {_with_brand(item)}{' (' + item['quantity'] + ')' if item['quantity'] else ''}: ₹{_inr(item['price'])} on {item['platform']}"
-            + (f" (₹{_inr(item['unit_price'][0])}/{item['unit_price'][1]})" if item["unit_price"] else "")
-            + (" (sample data)" if item["is_sample"] else "")
-            for item in products
-        ]
-        heading = f"{'Best value per ' + next(iter(units)) if by_unit else 'Lowest recorded prices'} for “{topic}”{limit_text}{where}:"
-        if not exact:
-            heading = f"I haven’t recorded “{topic}” itself yet. These products mention it:"
-        reply = (
-            heading + "\n" + "\n".join(lines)
-            + "\nThese are the latest prices NEXBUY recorded. Prices change often, so check the store before you buy."
-        )
-    return {"reply": reply, "products": products, "powered_by": reply_base["powered_by"]}
-
-
-def _chat_product(item: dict) -> dict:
-    return {
-        "product_id": item["product_id"], "name": item["name"], "brand": item["brand"], "quantity": item["quantity"],
-        "platform": item["platform"], "price": item["selling_price"],
-        "unit_price": unit_price(item["selling_price"], item["quantity"], item["name"]),
-        "observed_at": item["observed_at"], "is_sample": item["is_sample"],
-    }
-
-
-def _store_comparison(listings: list[dict], stores: list[str], topic: str) -> str:
-    """Compare the same product across the stores that were named, from recorded prices only."""
-    pairs = []
-    for group in match_products(listings):
-        by_store = {}
-        for offer in group["offers"]:
-            if offer["platform"] in stores and offer["platform"] not in by_store:
-                by_store[offer["platform"]] = offer
-        if len(by_store) >= 2:
-            pairs.append((group["representative"], by_store))
-    names = " and ".join(stores) if len(stores) == 2 else ", ".join(stores[:-1]) + " and " + stores[-1]
-    footer = "\nThese are the latest prices NEXBUY recorded. Prices change often, so check the store before you buy."
-    if not pairs:
-        lines = []
-        for store in stores:
-            offers = sorted((item for item in listings if item["platform"] == store), key=lambda item: item["selling_price"])
-            lines.append(f"• {store}: " + (f"{_with_brand(offers[0])} at ₹{_inr(offers[0]['selling_price'])}" if offers
-                                           else "no price recorded"))
-        return (f"I haven’t recorded the same “{topic}” product on {names}, so I can’t compare them directly. "
-                "The cheapest I recorded on each:\n" + "\n".join(lines) + footer)
-    wins: dict[str, int] = {}
-    lines = []
-    for representative, by_store in pairs[:5]:
-        ordered = sorted(by_store.values(), key=lambda offer: offer["selling_price"])
-        cheapest, dearest = ordered[0], ordered[-1]
-        gap = dearest["selling_price"] - cheapest["selling_price"]
-        prices = ", ".join(f"₹{_inr(offer['selling_price'])} on {offer['platform']}" for offer in ordered)
-        verdict = f"{cheapest['platform']} is ₹{_inr(gap)} cheaper" if gap > 0 else "the same price"
-        if gap > 0:
-            wins[cheapest["platform"]] = wins.get(cheapest["platform"], 0) + 1
-        lines.append(f"• {_with_brand(representative)}: {prices} ({verdict})")
-    summary = ""
-    if wins:
-        leader = max(wins, key=wins.get)
-        summary = f"{leader} was cheaper for {wins[leader]} of {min(len(pairs), 5)} matching products.\n"
-    return f"Same “{topic}” products on {names}:\n" + summary + "\n".join(lines) + footer
+    return answer(db, payload.message, city, user, payload.context.model_dump() if payload.context else None)
 
 
 def require_admin(user: User = Depends(get_current_user)) -> User:

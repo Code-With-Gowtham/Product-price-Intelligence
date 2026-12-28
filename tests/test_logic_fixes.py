@@ -15,9 +15,10 @@ from backend.database import Base, get_db
 from backend.main import app
 from backend.models import ApiCall, CachedResponse, PriceAlert, PriceHistory, Product, SearchHistory, User, Wishlist
 from backend.routers import products as products_router
-from backend.routers.other import _CHAT_BUDGET, deal_score
+from backend.routers.other import deal_score
 from backend.scheduler import jobs
 from backend.services import quickcommerce
+from backend.services.assistant import _UNDER, _money, _normal
 from backend.services.deals import section_for
 from backend.services.price_tracking import PRICE_MAX_AGE_DAYS, check_alerts_against_saved_prices
 from backend.services.product_matching import is_accessory, listing_quantity, match_products, parse_quantity
@@ -106,24 +107,24 @@ def _stub_store(monkeypatch, results):
 
 # ------------------------------------------------------------------ 1. the Assistant's budgets
 
-@pytest.mark.parametrize("message, amount, unit", [
-    ("laptop under 50k", "50", "k"),
-    ("laptop under ₹50K", "50", "K"),
-    ("phone within 1.5 lakh", "1.5", "lakh"),
-    ("tv below rs. 40 thousand", "40", "thousand"),
-    ("earbuds under 2,000", "2,000", None),
-    ("laptop max 60000", "60000", None),
+@pytest.mark.parametrize("message, amount", [
+    ("laptop under 50k", 50_000),
+    ("laptop under ₹50K", 50_000),
+    ("phone within 1.5 lakh", 150_000),
+    ("tv below rs. 40 thousand", 40_000),
+    ("earbuds under 2,000", 2_000),
+    ("laptop max 60000", 60_000),
 ])
-def test_budget_is_read_with_its_unit(message, amount, unit):
-    match = _CHAT_BUDGET.search(message)
-    assert match and match.group(1) == amount and match.group(2) == unit
+def test_budget_is_read_with_its_unit(message, amount):
+    match = _UNDER.search(_normal(message))
+    assert match and _money(match.group(1), match.group(2)) == amount
 
 
 @pytest.mark.parametrize("message", [
     "iphone 17 pro max 256gb price", "iPhone 17 Pro Max 256 GB", "iphone 17 pro max 256", "rice under 5 kg", "oil under 1 litre",
 ])
 def test_model_names_and_sizes_are_not_budgets(message):
-    assert _CHAT_BUDGET.search(message) is None
+    assert _UNDER.search(_normal(message)) is None
 
 
 def test_assistant_answers_with_the_real_budget(env):

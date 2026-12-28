@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&amp;text=BENUXY&amp;display=swap">
-  <link rel="stylesheet" href="/css/styles.css?v=98">
+  <link rel="stylesheet" href="/css/styles.css?v=102">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -36,29 +36,33 @@
   </header>
   <main id="main" class="content chat-page">
     <div class="page-intro">
-      <p class="eyebrow">Shopping, with context</p>
+      <p class="eyebrow">Ask before you buy</p>
       <h1>Shopping assistant</h1>
-      <p class="page-lead">Ask questions about products and price comparisons. Answers are grounded in available offer data.</p>
+      <p class="page-lead">Find the cheapest or best rated product, compare stores, and check if a discount is real.</p>
     </div>
     <section class="panel chat-shell" aria-label="Chat with the NEXBUY assistant">
       <div class="chat-header">
         <span class="feature-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#sparkles"></use></svg></span>
         <div><strong>NEXBUY Assistant</strong><span>Answers from prices NEXBUY has recorded</span></div>
+        <button type="button" class="button button-secondary button-sm chat-clear" id="chatClear" hidden>New chat</button>
       </div>
-      <div id="chatMessages" class="chat" role="log" aria-live="polite" aria-label="Conversation" tabindex="0">
-        <div class="chat-message is-bot">Hi! Search for a product first, then ask me to help compare the offers.</div>
+      <div id="chatMessages" class="chat" role="region" aria-label="Conversation" tabindex="0">
+        <div class="chat-message is-bot" data-greeting>Hi! What are you shopping for? Name a product, and add a price, a store or “best rated” if you like.</div>
+      </div>
+      <p class="visually-hidden" id="chatStatus" role="status"></p>
+      <div class="chat-suggestions" id="chatStarters" role="group" aria-label="Example questions">
+        <button type="button" class="chip" data-chat-suggestion="Best rated laptop under 60000">Best rated laptop under ₹60,000</button>
+        <button type="button" class="chip" data-chat-suggestion="Is iPhone 17 cheaper on Amazon or Flipkart?">Is iPhone 17 cheaper on Amazon or Flipkart?</button>
+        <button type="button" class="chip" data-chat-suggestion="Is the discount on gaming mouse real?">Is the discount on gaming mouse real?</button>
+        <button type="button" class="chip" data-chat-suggestion="Cheapest basmati rice 5 kg">Cheapest basmati rice, 5 kg</button>
+        <button type="button" class="chip" data-chat-suggestion="Biggest discounts today">Biggest discounts today</button>
       </div>
       <form id="chatForm" class="chat-form">
         <label class="visually-hidden" for="chatInput">Your question</label>
-        <input id="chatInput" placeholder="Ask about a product or offer…" autocomplete="off" required>
+        <input id="chatInput" placeholder="Try “sneakers for men under 1000”" autocomplete="off" maxlength="500" required>
         <button type="submit" aria-label="Send"><span class="btn-label">Send</span><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#send"></use></svg></button>
       </form>
     </section>
-    <div class="chat-suggestions" aria-label="Suggested questions">
-      <button type="button" class="chip" data-chat-suggestion="Which store has the cheapest milk?">Which store has the cheapest milk?</button>
-      <button type="button" class="chip" data-chat-suggestion="Is this a good discount on an iPhone?">Is this a good discount on an iPhone?</button>
-      <button type="button" class="chip" data-chat-suggestion="Compare coffee prices for me">Compare coffee prices for me</button>
-    </div>
   </main>
   <footer class="site-footer">
     <div class="footer-inner">
@@ -90,6 +94,6 @@
       <span>Prices and availability may vary by store and location.</span>
     </div>
   </footer>
-  <script src="/js/app.js?v=91"></script>
+  <script src="/js/app.js?v=96"></script>
 </body>
 </html>

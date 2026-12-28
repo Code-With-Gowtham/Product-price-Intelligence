@@ -27,7 +27,7 @@ const storeLogoPaths = {
 /* ---------- Shared helpers ---------- */
 
 function icon(name, extraClass = "") {
-  return `<svg class="icon ${extraClass}" aria-hidden="true" focusable="false"><use href="/assets/icons.svg?v=3#${name}"></use></svg>`;
+  return `<svg class="icon ${extraClass}" aria-hidden="true" focusable="false"><use href="/assets/icons.svg?v=4#${name}"></use></svg>`;
 }
 
 function escapeHtml(value) {
@@ -2087,41 +2087,175 @@ async function submitAuth(form, endpoint, payload, fallback, busyLabel) {
 
 /* ---------- Assistant ---------- */
 
+const CHAT_KEY = "nexbuy_chat";
+const chatState = {turns: [], context: null, busy: false};
+
+function chatOwner() { return token ? token.slice(-16) : "guest"; }
+
 function appendChatMessage(container, text, role) {
   const message = document.createElement("div");
   message.className = `chat-message is-${role}`;
   message.textContent = text;
   container.append(message);
-  container.scrollTop = container.scrollHeight;
   return message;
 }
 
+// Long answers are read from the top, so the question that was asked stays in view above its answer.
+function showChatTurn(container, element) {
+  container.scrollTop = element.offsetTop - container.offsetTop - 12;
+}
+
+function chatCard(product, topic) {
+  const id = Number(product.product_id);
+  const url = safeExternalUrl(product.url), imageUrl = safeExternalUrl(product.image_url);
+  const store = storeLabels[product.platform] || product.platform;
+  const unit = product.unit_price ? `${formatPrice(product.unit_price[0])} per ${product.unit_price[1] === "kg" ? "kg" : "litre"}` : "";
+  const why = product.why
+    ? `<p class="answer-why is-${escapeHtml(product.tone)}">${icon({good: "check", warn: "alert-circle"}[product.tone] || "sparkles")}<span>${escapeHtml(product.why)}</span></p>` : "";
+  return `
+    <li class="answer-card${product.badge ? " is-first" : ""}">
+      <a class="answer-media" href="/price-history.html?id=${id}" tabindex="-1" aria-hidden="true">${imageUrl ? `<img src="${imageUrl}" alt="" loading="lazy" decoding="async">` : icon("package")}</a>
+      <div class="answer-body">
+        ${product.badge ? `<span class="answer-badge">${escapeHtml(product.badge)}</span>` : ""}
+        <button type="button" class="icon-button answer-save" data-product-action="wishlist" data-product-id="${id}" aria-label="Save ${escapeHtml(product.short_name)} to Watchlist" title="Save to Watchlist">${icon("bookmark")}</button>
+        <h3 class="answer-name"><a href="/price-history.html?id=${id}" title="${escapeHtml(product.name)}">${escapeHtml(product.short_name)}</a></h3>
+        ${product.details || product.is_sample ? `<p class="answer-details">${escapeHtml(product.details)}${product.is_sample ? " (sample data)" : ""}</p>` : ""}
+        <p class="answer-price"><strong>${formatPrice(product.price)}</strong>${product.mrp ? `<span class="visually-hidden">MRP </span><s>${formatPrice(product.mrp)}</s><span class="answer-off">${Number(product.discount_percent)}% off</span>` : ""}</p>
+        ${unit ? `<p class="answer-details">${unit}</p>` : ""}
+        <p class="answer-meta"><span class="answer-store">${storeLogo(product.platform)}</span>${product.rating ? ratingHtml({rating: Number(product.rating), ratingCount: product.rating_count}).replace(/^<p class="card-rating">|<\/p>$/g, "") : ""}</p>
+        ${why}
+      </div>
+      <p class="answer-links">
+        <a href="/price-history.html?id=${id}">${icon("trending-up")}Price history<span class="visually-hidden"> of ${escapeHtml(product.short_name)}</span></a>
+        ${url ? `<a href="${url}" target="_blank" rel="noopener noreferrer" data-product-name="${escapeHtml(product.name)}" data-search-query="${escapeHtml(topic)}" data-brand="${escapeHtml(product.brand || "")}" data-category="" data-platform="${escapeHtml(product.platform)}">Open ${escapeHtml(store)}${icon("arrow-up-right")}<span class="visually-hidden"> (opens in a new tab)</span></a>` : ""}
+      </p>
+    </li>`;
+}
+
+// One product with its price on each store.
+function chatGroup(group) {
+  const imageUrl = safeExternalUrl(group.image_url);
+  return `
+    <li class="answer-group">
+      <span class="answer-media">${imageUrl ? `<img src="${imageUrl}" alt="" loading="lazy" decoding="async">` : icon("package")}</span>
+      <div class="answer-body">
+        <h3 class="answer-name"><a href="/price-history.html?id=${Number(group.product_id)}">${escapeHtml(group.name)}</a></h3>
+        <ul class="answer-offers">${group.offers.map((offer, index) => {
+          const url = safeExternalUrl(offer.url);
+          const best = index === 0 && group.gap > 0;
+          return `<li class="${best ? "is-best" : ""}"><span class="answer-store">${storeLogo(offer.platform)}</span><strong>${formatPrice(offer.price)}</strong>${best ? `<span class="answer-badge">Lowest</span>` : ""}${url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">Open${icon("arrow-up-right")}<span class="visually-hidden"> ${escapeHtml(group.name)} on ${escapeHtml(storeLabels[offer.platform] || offer.platform)} (opens in a new tab)</span></a>` : ""}</li>`;
+        }).join("")}</ul>
+        <p class="answer-why is-${group.gap > 0 ? "good" : "info"}">${icon(group.gap > 0 ? "check" : "scale")}<span>${escapeHtml(group.verdict)}</span></p>
+      </div>
+    </li>`;
+}
+
+function appendChatAnswer(container, data) {
+  const answer = document.createElement("article");
+  answer.className = "chat-answer";
+  const topic = data.context?.topic || "";
+  const list = data.groups?.length ? `<ol class="answer-groups">${data.groups.map(chatGroup).join("")}</ol>`
+    : data.products?.length ? `<ol class="answer-cards">${data.products.map(product => chatCard(product, topic)).join("")}</ol>` : "";
+  const actions = (data.actions || []).filter(action => /^\/(?!\/)/.test(action.href))
+    .map(action => `<a class="button button-secondary button-sm" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}${icon("arrow-right")}</a>`).join("");
+  const next = (data.suggestions || []).map(text => `<button type="button" class="chip" data-chat-suggestion="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join("");
+  answer.innerHTML = `
+    <div class="answer-head">
+      <h2>${escapeHtml(data.title || data.reply)}</h2>
+      ${data.text ? `<p>${escapeHtml(data.text)}</p>` : ""}
+    </div>
+    ${list}
+    ${actions ? `<p class="answer-actions">${actions}</p>` : ""}
+    ${data.note ? `<p class="answer-note">${escapeHtml(data.note)}</p>` : ""}
+    ${next ? `<div class="answer-next" role="group" aria-label="Ask next">${next}</div>` : ""}`;
+  container.append(answer);
+  return answer;
+}
+
+// The chat is still there after opening a product and coming back; it goes when the tab closes.
+function saveChat() {
+  try {
+    sessionStorage.setItem(CHAT_KEY, JSON.stringify({owner: chatOwner(), turns: chatState.turns.slice(-12), context: chatState.context}));
+  } catch { /* storage full or blocked: the chat only lasts until the page closes */ }
+}
+
+function restoreChat(container) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(CHAT_KEY));
+    if (!saved || saved.owner !== chatOwner() || !Array.isArray(saved.turns) || !saved.turns.length) {
+      sessionStorage.removeItem(CHAT_KEY);
+      return;
+    }
+    let last = null;
+    for (const turn of saved.turns) {
+      last = appendChatMessage(container, turn.question, "user");
+      appendChatAnswer(container, turn.answer);
+    }
+    chatState.turns = saved.turns;
+    chatState.context = saved.context || null;
+    startedChat();
+    showChatTurn(container, last);
+  } catch {
+    sessionStorage.removeItem(CHAT_KEY);
+  }
+}
+
+function startedChat() {
+  document.getElementById("chatStarters").hidden = true;
+  document.getElementById("chatClear").hidden = false;
+}
+
+function clearChat() {
+  sessionStorage.removeItem(CHAT_KEY);
+  Object.assign(chatState, {turns: [], context: null});
+  document.querySelectorAll("#chatMessages .chat-message:not([data-greeting]), #chatMessages .chat-answer").forEach(element => element.remove());
+  document.getElementById("chatStarters").hidden = false;
+  document.getElementById("chatClear").hidden = true;
+  document.getElementById("chatStatus").textContent = "New chat started.";
+  document.getElementById("chatInput").focus();
+}
+
 async function sendChatMessage(text) {
+  if (chatState.busy) return;
   const messages = document.getElementById("chatMessages");
-  const form = document.getElementById("chatForm");
   const input = document.getElementById("chatInput");
-  const button = form.querySelector("button[type='submit']");
-  appendChatMessage(messages, text, "user");
+  const status = document.getElementById("chatStatus");
+  const button = document.querySelector("#chatForm button[type='submit']");
+  chatState.busy = true;
+  startedChat();
+  // Older follow-up buttons belong to older answers.
+  messages.querySelectorAll(".answer-next").forEach(element => element.remove());
+  const question = appendChatMessage(messages, text, "user");
   input.value = "";
   button.disabled = true;
   const typing = document.createElement("div");
   typing.className = "chat-message is-bot";
-  typing.setAttribute("aria-label", "Assistant is typing");
   typing.innerHTML = '<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>';
   messages.append(typing);
-  messages.scrollTop = messages.scrollHeight;
+  status.textContent = "Looking through recorded prices…";
+  showChatTurn(messages, question);
   try {
-    const response = await fetch("/api/ai/chat", {method: "POST", headers: {"Content-Type": "application/json", ...authHeader}, body: JSON.stringify({message: text})});
+    const ask = context => fetch("/api/ai/chat", {method: "POST", headers: {"Content-Type": "application/json", ...authHeader}, body: JSON.stringify({message: text, context})});
+    const response = await ask(chatState.context);
     const data = await readJson(response);
     typing.remove();
     if (!response.ok) throw new Error(apiErrorMessage(data, "The assistant couldn’t answer right now."));
-    appendChatMessage(messages, data.reply || "I don’t have an answer for that yet.", "bot");
+    appendChatAnswer(messages, data);
+    if (data.context) chatState.context = data.context;
+    chatState.turns.push({question: text, answer: data});
+    saveChat();
+    const count = data.groups?.length || data.products?.length || 0;
+    status.textContent = `${data.title}. ${data.text}${count ? ` ${count} ${count === 1 ? "product" : "products"} shown.` : ""}`;
   } catch (error) {
     typing.remove();
-    appendChatMessage(messages, error instanceof TypeError ? "Couldn’t reach the assistant. Check your connection and try again." : error.message, "error");
+    const problem = error instanceof TypeError ? "Couldn’t reach the assistant. Check your connection and try again." : error.message;
+    appendChatMessage(messages, problem, "error");
+    status.textContent = problem;
   } finally {
+    chatState.busy = false;
     button.disabled = false;
-    input.focus();
+    showChatTurn(messages, question);
+    if (matchMedia("(pointer: fine)").matches) input.focus({preventScroll: true});  // no keyboard over the answer on phones
   }
 }
 
@@ -2959,6 +3093,257 @@ function renderHistoryTable(container, history) {
   draw();
 }
 
+/* ---------- Share card: the price check as a picture for WhatsApp ---------- */
+
+const SHARE_SIZE = 1080;
+const SHARE_TONES = {
+  good: {ink: "#166534", soft: "#ecfdf3", line: "#bbf7d0"},
+  warn: {ink: "#92400e", soft: "#fffbeb", line: "#fde68a"},
+  info: {ink: "#1d4ed8", soft: "#eff6ff", line: "#bfdbfe"},
+};
+
+// What the card says, in plain text. It follows the page’s own price check and never claims more than it does.
+function shareFacts(data, stats) {
+  const {latest} = stats;
+  const check = data.check;
+  const store = storeName(latest.platform);
+  const local = ["BlinkIt", "Zepto"].includes(latest.platform) && data.city ? ` in ${data.city}` : "";
+  const mrp = latest.mrp && latest.mrp > latest.price ? latest.mrp : null;
+  // Friends don’t see the product page, so the brand and pack size go with the name.
+  const has = part => String(data.name).toLowerCase().replace(/\s/g, "").includes(String(part).toLowerCase().replace(/\s/g, ""));
+  const facts = {
+    name: data.brand && !has(data.brand) ? `${data.brand} ${data.name}` : data.name,
+    pack: data.quantity && !has(data.quantity) && !/^1 (pc|unit|piece)s?$/i.test(data.quantity) ? data.quantity : "", store: `${store}${local}`, price: formatPrice(latest.price), was: mrp ? `MRP ${formatPrice(mrp)}` : "",
+    seen: `Price seen on ${formatDate(latest.time)}`, tone: "info", title: "Latest price recorded", text: "Prices change often, so check the store.",
+  };
+  if (!check) return facts;
+  const {action, price, at, platform, difference} = check.advice;
+  const say = (tone, title, text) => ({...facts, tone, title, text});
+  if (action === "out_of_stock") return say("warn", "Out of stock", "The store had none left when we last checked.");
+  if (action === "stale") return say("warn", "This price may have changed", "It was recorded more than 30 days ago.");
+  if (check.verdict === "smaller") {
+    const reason = check.lowest_mrp_platform
+      ? `${storeName(check.lowest_mrp_platform)} shows an MRP of ${formatPrice(check.lowest_mrp)} for the same product, not ${formatPrice(check.mrp)}.`
+      : `The MRP was ${formatPrice(check.lowest_mrp)} on ${formatDate(check.lowest_mrp_at)}. Later it was ${formatPrice(check.mrp)}.`;
+    return say("warn", check.checked > 0 ? `Checked: ${check.checked}% off, not ${check.claimed}%` : `No real saving, though it says ${check.claimed}% off`, reason);
+  }
+  if (action === "buy") return {...say("good", `Real price drop: ${Math.round(difference / price * 100)}% lower`,
+    `We recorded ${formatPrice(price)} on ${formatDate(at)}.`), was: formatPrice(price), struck: true};
+  if (action === "switch") return say("warn", `Cheaper on ${storeName(platform)}: ${formatPrice(price)}`, `Same product, ${formatPrice(difference)} less there on ${formatDate(at)}.`);
+  if (action === "wait") return say("warn", "Wait if you can", `It was ${formatPrice(price)} on ${formatDate(at)}, ${formatPrice(difference)} less than this.`);
+  if (action === "steady") return say("info", "No need to rush", `The price was about the same on the ${check.days} days we recorded it.`);
+  if (check.verdict === "confirmed") return say("info", "No sign of a raised MRP", `${check.claimed}% off the MRP. The highest price we’ve recorded is ${formatPrice(check.highest_price)}.`);
+  if (check.verdict === "unchecked") return say("info", `${check.claimed}% off, not checked yet`, "We’ve recorded this on one day only, so there’s nothing to compare the MRP with yet.");
+  return facts;
+}
+
+function shareText(facts) {
+  const online = !["localhost", "127.0.0.1"].includes(location.hostname);  // a link to this computer opens nowhere else
+  return [`${facts.name}${facts.pack ? `, ${facts.pack}` : ""}`, `${facts.price} on ${facts.store}`, "", `*${facts.title}*`, facts.text, "",
+    `${facts.seen}. Checked with NEXBUY: check before you buy.`, ...(online ? [location.href] : [])].join("\n");
+}
+
+function loadCanvasImage(url) {
+  return new Promise(resolve => {
+    const image = new Image();
+    const done = value => { clearTimeout(timer); resolve(value); };
+    const timer = setTimeout(() => done(null), 6000);
+    image.crossOrigin = "anonymous";  // without this the finished picture could not be saved
+    image.onload = () => done(image);
+    image.onerror = () => done(null);  // the card is still useful without the photo
+    image.src = url;
+  });
+}
+
+// The page has already loaded this photo in a way a picture can’t reuse, so it is asked for under its own address.
+async function loadSharePhoto(url) {
+  const own = new URL(url);
+  own.searchParams.set("share", "1");
+  return await loadCanvasImage(own.href) || loadCanvasImage(url);
+}
+
+// Break text into lines that fit; the last line allowed gets "…" when there is more.
+function wrapCanvasText(context, text, width, maxLines) {
+  const lines = [];
+  let line = "";
+  const words = String(text).split(/\s+/).filter(Boolean);
+  for (let index = 0; index < words.length; index++) {
+    const next = line ? `${line} ${words[index]}` : words[index];
+    if (!line || context.measureText(next).width <= width) { line = next; continue; }
+    if (lines.length === maxLines - 1) { line = `${line}…`; break; }
+    lines.push(line);
+    line = words[index];
+  }
+  while (line.length > 2 && context.measureText(line).width > width) line = `${line.replace(/…$/, "").slice(0, -1)}…`;
+  if (line) lines.push(line);
+  return lines;
+}
+
+async function drawShareCard(canvas, facts, imageUrl) {
+  const [photo, mark] = await Promise.all([
+    imageUrl ? loadSharePhoto(imageUrl) : null, loadCanvasImage("/assets/nexbuy-mark.svg?v=2"),
+    ...["500", "700", "800"].map(weight => document.fonts.load(`${weight} 40px Inter`, "Price ₹1").catch(() => null)),
+    document.fonts.load("700 40px Unbounded", "NEXBUY").catch(() => null),
+  ]);
+  const size = SHARE_SIZE, pad = 72, inner = size - pad * 2;
+  const context = canvas.getContext("2d");
+  const tone = SHARE_TONES[facts.tone];
+  const font = (weight, pixels) => { context.font = `${weight} ${pixels}px Inter, "Segoe UI", Arial, sans-serif`; };
+  const box = (x, y, width, height, radius, fill, stroke) => {
+    context.beginPath();
+    context.roundRect(x, y, width, height, radius);
+    context.fillStyle = fill;
+    context.fill();
+    if (stroke) { context.strokeStyle = stroke; context.lineWidth = 2; context.stroke(); }
+  };
+  canvas.width = canvas.height = size;
+  context.textBaseline = "alphabetic";
+  const background = context.createLinearGradient(0, 0, size, size);
+  background.addColorStop(0, "#eaf1ff");
+  background.addColorStop(.45, "#ffffff");
+  background.addColorStop(1, "#eef2ff");
+  context.fillStyle = background;
+  context.fillRect(0, 0, size, size);
+
+  // Header: logo, name and what this is
+  if (mark) context.drawImage(mark, pad, 60, 76, 76);
+  context.font = '700 42px Unbounded, Inter, "Segoe UI", Arial, sans-serif';
+  context.fillStyle = "#0f172a";
+  context.fillText("NEX", pad + 96, 114);
+  const nexWidth = context.measureText("NEX").width;
+  context.fillStyle = "#3b4fe0";
+  context.fillText("BUY", pad + 96 + nexWidth, 114);
+  font(700, 28);
+  context.fillStyle = "#1d4ed8";
+  context.textAlign = "right";
+  context.fillText("PRICE CHECK", size - pad, 109);
+  context.textAlign = "left";
+
+  // Product: photo, name, store
+  const top = 184, photoSize = 300;
+  box(pad, top, photoSize, photoSize, 28, "#ffffff", "#dbe3f0");
+  if (photo) {
+    const scale = Math.min((photoSize - 40) / photo.width, (photoSize - 40) / photo.height);
+    const width = photo.width * scale, height = photo.height * scale;
+    context.drawImage(photo, pad + (photoSize - width) / 2, top + (photoSize - height) / 2, width, height);
+  } else if (mark) context.drawImage(mark, pad + 90, top + 90, 120, 120);
+  const textX = pad + photoSize + 40, textWidth = size - pad - textX;
+  font(700, 44);
+  context.fillStyle = "#0f172a";
+  const nameLines = wrapCanvasText(context, facts.name, textWidth, 4);
+  nameLines.forEach((line, index) => context.fillText(line, textX, top + 46 + index * 56));
+  font(500, 34);
+  context.fillStyle = "#475569";
+  context.fillText(wrapCanvasText(context, `${facts.pack ? `${facts.pack} · ` : ""}on ${facts.store}`, textWidth, 1)[0], textX, top + 46 + nameLines.length * 56 + 6);
+
+  // Price
+  font(800, 124);
+  context.fillStyle = "#0f172a";
+  context.fillText(facts.price, pad - 4, 624);
+  const priceWidth = context.measureText(facts.price).width;
+  if (facts.was) {
+    font(500, 46);
+    context.fillStyle = "#64748b";
+    const wasX = pad + priceWidth + 32, wasWidth = context.measureText(facts.was).width;
+    if (wasX + wasWidth <= size - pad) {
+      context.fillText(facts.was, wasX, 618);
+      if (facts.struck) context.fillRect(wasX - 4, 600, wasWidth + 8, 4);
+    }
+  }
+
+  // The verdict
+  font(800, 50);
+  const titleLines = wrapCanvasText(context, facts.title, inner - 80, 2);
+  font(500, 35);
+  const detailLines = wrapCanvasText(context, facts.text, inner - 80, 3);
+  const panelHeight = 72 + titleLines.length * 60 + detailLines.length * 48;
+  box(pad, 684, inner, panelHeight, 32, tone.soft, tone.line);
+  font(800, 50);
+  context.fillStyle = tone.ink;
+  titleLines.forEach((line, index) => context.fillText(line, pad + 40, 756 + index * 60));
+  font(500, 35);
+  context.fillStyle = "#334155";
+  detailLines.forEach((line, index) => context.fillText(line, pad + 40, 756 + titleLines.length * 60 + index * 48 - 6));
+
+  // Footer
+  font(700, 34);
+  context.fillStyle = "#0f172a";
+  context.fillText("Check before you buy.", pad, size - 48);
+  font(500, 28);
+  context.fillStyle = "#475569";
+  context.textAlign = "right";
+  context.fillText(facts.seen, size - pad, size - 49);
+  context.textAlign = "left";
+}
+
+async function openShareCard(data, stats, opener) {
+  const facts = shareFacts(data, stats);
+  const text = shareText(facts);
+  const dialog = document.createElement("dialog");
+  dialog.className = "share-dialog";
+  dialog.setAttribute("aria-labelledby", "shareTitle");
+  dialog.innerHTML = `
+    <div class="share-head">
+      <h2 id="shareTitle">Share this price</h2>
+      <button type="button" class="icon-button" data-share="close" aria-label="Close">${icon("close")}</button>
+    </div>
+    <div class="share-preview is-loading"><canvas role="img"></canvas></div>
+    <div class="share-actions">
+      <button type="button" class="button button-primary" data-share="picture" hidden>${icon("share")}Share picture</button>
+      <button type="button" class="button button-secondary" data-share="download" disabled>${icon("arrow-down-circle")}Download picture</button>
+      <a class="button button-secondary" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener noreferrer">${icon("message")}Send text on WhatsApp<span class="visually-hidden"> (opens in a new tab)</span></a>
+      <button type="button" class="button button-secondary" data-share="copy">${icon("inbox")}Copy text</button>
+    </div>
+    <p class="share-note" role="status"></p>`;
+  document.body.append(dialog);
+  const canvas = dialog.querySelector("canvas");
+  const note = dialog.querySelector(".share-note");
+  const button = name => dialog.querySelector(`[data-share="${name}"]`);
+  canvas.setAttribute("aria-label", `Picture to share. ${facts.name}${facts.pack ? `, ${facts.pack}` : ""}, ${facts.price} on ${facts.store}. ${facts.title}. ${facts.text} ${facts.seen}.`);
+  let file = null;
+  dialog.addEventListener("close", () => { dialog.remove(); opener?.focus(); });
+  dialog.addEventListener("click", async event => {
+    if (event.target === dialog) return dialog.close();  // a click outside the box
+    const action = event.target instanceof Element ? event.target.closest("[data-share]")?.dataset.share : "";
+    if (action === "close") dialog.close();
+    else if (action === "picture" && file) {
+      try {
+        await navigator.share({files: [file], text});
+      } catch (error) {
+        if (error.name !== "AbortError") note.textContent = "Sharing didn’t work here. Download the picture instead.";
+      }
+    } else if (action === "download" && file) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = file.name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      note.textContent = "Picture saved. In WhatsApp, choose Attach and pick it from your downloads.";
+    } else if (action === "copy") {
+      try {
+        await navigator.clipboard.writeText(text);
+        note.textContent = "Text copied. Paste it into any chat.";
+      } catch {
+        note.textContent = "Your browser blocked copying. Use “Send text on WhatsApp” instead.";
+      }
+    }
+  });
+  dialog.showModal();
+  try {
+    await drawShareCard(canvas, facts, data.image_url && safeExternalUrl(data.image_url) ? data.image_url : "");
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("no picture");
+    file = new File([blob], `nexbuy-price-check-${Number(data.id)}.png`, {type: "image/png"});
+    button("download").disabled = false;
+    if (navigator.canShare && navigator.canShare({files: [file]})) button("picture").hidden = false;
+  } catch {
+    dialog.querySelector(".share-preview").hidden = true;
+    button("download").hidden = true;
+    note.textContent = "The picture couldn’t be made in this browser. You can still send the text.";
+  }
+  dialog.querySelector(".share-preview").classList.remove("is-loading");
+}
+
 async function loadHistoryDetail(productId) {
   const detail = document.getElementById("historyDetail");
   if (!detail) return;
@@ -2983,7 +3368,10 @@ async function loadHistoryDetail(productId) {
             ${data.brand || data.quantity ? `<p class="muted">${[data.brand, data.quantity].filter(Boolean).map(escapeHtml).join(" · ")}</p>` : ""}
             ${data.is_sample ? sampleTag() : ""}
           </div>
-          <a class="button button-secondary" href="${searchUrl(data.name)}">${icon("search")}Compare prices now</a>
+          <div class="history-actions">
+            ${stats && !data.is_sample ? `<button type="button" class="button button-primary" id="shareButton">${icon("share")}Share</button>` : ""}
+            <a class="button button-secondary" href="${searchUrl(data.name)}">${icon("search")}Compare prices now</a>
+          </div>
         </header>
         ${stats ? `
           ${renderPriceNow(stats)}
@@ -3013,6 +3401,8 @@ async function loadHistoryDetail(productId) {
         : emptyState({iconName: "clock", title: `No prices for ${data.city || "your city"} yet`, text: "NEXBUY tracks this product, but hasn’t recorded a price for it in this city. Compare prices to check the stores."})}
       </article>`;
     document.title = `${data.name} – Price history – NEXBUY`;
+    const shareButton = document.getElementById("shareButton");
+    if (shareButton) shareButton.addEventListener("click", () => void openShareCard(data, stats, shareButton));
     const watchButton = detail.querySelector("button[data-product-action]");
     if (watchButton) watchButton.addEventListener("click", () => void submitProductAction(watchButton, null));
     if (!stats) return;
@@ -3874,7 +4264,16 @@ if (chatForm) {
     const text = document.getElementById("chatInput").value.trim();
     if (text) void sendChatMessage(text);
   });
-  document.querySelectorAll("[data-chat-suggestion]").forEach(chip => chip.addEventListener("click", () => {
-    void sendChatMessage(chip.dataset.chatSuggestion);
-  }));
+  // Covers the starter questions and the follow-up buttons inside answers.
+  document.addEventListener("click", event => {
+    if (!(event.target instanceof Element)) return;
+    const chip = event.target.closest("[data-chat-suggestion]");
+    if (chip) void sendChatMessage(chip.dataset.chatSuggestion);
+    const save = event.target.closest(".answer-save");
+    if (save) void submitProductAction(save, null);
+    const link = event.target.closest(".answer-links a[data-product-name]");
+    if (link && token) void trackProductClick(link);
+  });
+  document.getElementById("chatClear").addEventListener("click", clearChat);
+  restoreChat(document.getElementById("chatMessages"));
 }

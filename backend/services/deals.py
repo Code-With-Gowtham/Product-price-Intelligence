@@ -66,6 +66,11 @@ OTHER = "More deals"
 
 # What a product goes with is not what it is: "iPhone 16 ... Works with AirPods" is a phone, not earbuds.
 _WORKS_WITH_RE = re.compile(r"\b(?:works?|compatible)\s+with\b[^;|.]*", re.IGNORECASE)
+# Specifications decide where the words alone mislead: "Backlit Keyboard" in a laptop's title, a phone that never says "phone".
+_LAPTOP_SPECS_RE = re.compile(r"\b(?:laptop|notebook)\b.*\b(?:ram|ssd|ddr\d)\b|\b(?:ram|ssd|ddr\d)\b.*\b(?:laptop|notebook)\b", re.IGNORECASE)
+_PHONE_SPECS_RE = re.compile(r"\b\d+\s?GB\b.*(?:\b5G\b|\bmAh\b|\d{4}mAh|\d+\s?MP\b)|\b(?:4G|5G)\b.*\b\d+\s?GB\b", re.IGNORECASE)
+_NOT_PHONE_RE = re.compile(r"\b(?:tablet|tab|ipad|router|hotspot|dongle|watch|power ?bank|pen ?drive|ssd|laptop|monitor|tv)\b", re.IGNORECASE)
+_LAPTOP_TABLE_RE = re.compile(r"\blaptop (?:table|desk|tray|cooler|cooling)\b", re.IGNORECASE)
 _GADGET_KIT_RE = re.compile(r"\b(?:cleaning (?:kit|brush|cloth)|organi[sz]er)\b", re.IGNORECASE)
 
 
@@ -79,6 +84,10 @@ def section_for(name: str, category: str | None = None) -> str:
         return SHOES  # sneakers, sandals, slippers (a "Webcam Cover Slider" is not a shoe)
     if _FASHION_RE.search(text) and not _TECH_RE.search(text):
         return FASHION  # "Half Sleeve T-Shirt", "Tie & Dye Kurta" are clothes, not accessories
+    if _LAPTOP_TABLE_RE.search(_head(text)):
+        return ACCESSORIES
+    if _LAPTOP_SPECS_RE.search(text) and re.search(r"\d\s?GB\b", text, re.IGNORECASE) and not is_accessory({"name": name}, ""):
+        return "Laptops"
     food_pack = re.search(r"\b(tea|coffee|sugar|rice|atta|flour|chips|snacks?)\b", text, re.IGNORECASE)
     if not food_pack and (is_accessory({"name": name}, "") or (_ACCESSORY_RE.search(name or "") and not re.search(
             r"\b(smart ?watch|earbuds?|tws|laptop with|notebook\b.*\bram)\b", name or "", re.IGNORECASE))):
@@ -88,6 +97,8 @@ def section_for(name: str, category: str | None = None) -> str:
     for section, pattern in _PATTERNS:
         if pattern.search(name or ""):
             return section
+    if _PHONE_SPECS_RE.search(text) and not _NOT_PHONE_RE.search(text):
+        return "Mobiles"  # "OnePlus N6 | 4GB+128GB | ... 8000mAh Battery"
     return _CATEGORY_SECTIONS.get((category or "").strip().lower(), OTHER)
 
 
