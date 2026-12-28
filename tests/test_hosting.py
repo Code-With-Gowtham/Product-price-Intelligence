@@ -177,6 +177,13 @@ def test_the_tool_never_shows_the_address(typed, monkeypatch, capsys):
     assert "Stopped:" in shown.err and "S3cretPass" not in shown.out + shown.err
 
 
+def test_the_tool_accepts_the_certificate_placeholder_tidb_shows(monkeypatch):
+    typed = TIDB.replace("mysql://", "mysql+pymysql://") + "?ssl_ca=<CA_PATH>&ssl_verify_cert=true&ssl_verify_identity=true"
+    monkeypatch.setattr(copy_to_cloud.getpass, "getpass", lambda prompt: typed)
+    url, options = connection_settings(copy_to_cloud._ask_for_address())
+    assert dict(url.query) == {} and Path(options["connect_args"]["ssl_ca"]).is_file()
+
+
 # --- settings file for Render -----------------------------------------------------------------------------------
 
 def test_render_file_is_free_and_holds_no_secrets():

@@ -76,7 +76,8 @@ def _ask_for_address() -> str:
     address = getpass.getpass("Online database address (hidden while you paste it): ").strip()
     if not address.startswith(("mysql://", "mysql+pymysql://")):
         raise CopyError("That is not a MySQL address. It should start with mysql://")
-    if "<" in address or "*" in address:
+    main_part = address.split("?")[0]  # the certificate path after "?" is not used, so a placeholder there is fine
+    if "<" in main_part or "*" in main_part:
         raise CopyError("The address still has a placeholder in it. Put in the real password first.")
     return address
 
