@@ -12,7 +12,6 @@ NEXBUY is an original, API-first product price intelligence application built wi
 python -m venv .venv
 .\\.venv\\Scripts\\Activate.ps1
 pip install -r backend/requirements.txt
-playwright install chromium
 ```
 
 4. Start the application:
@@ -34,6 +33,27 @@ Open `http://127.0.0.1:8000`. Swagger is available at `/docs`.
 ## MySQL
 
 For a local MySQL server, set `DATABASE_URL` in `.env` to `mysql+pymysql://root:YOUR_MYSQL_PASSWORD@127.0.0.1:3306/nexbuy`, replacing `YOUR_MYSQL_PASSWORD` with your local MySQL password. URL-encode reserved characters in the password (for example, `@` as `%40`). Then import `database/schema.sql` and `database/seed.sql`.
+
+## Free hosting
+
+The site runs on [Render](https://render.com) (free web service) and the database on [TiDB Cloud](https://tidbcloud.com) (free Starter plan, works like MySQL). `render.yaml` holds the settings and no secrets.
+
+1. **Database.** Create a free Starter cluster on TiDB Cloud, in Singapore if offered. Open **Connect**, choose the `test` database, generate a password and copy the connection address (`mysql://...:4000/test`). Keep it private: it contains the password.
+2. **Products and prices.** On your computer, with the local database running, copy them to the new database before opening the online site:
+
+   ```powershell
+   python -m backend.copy_to_cloud
+   ```
+
+   Paste the address when asked; it stays hidden and is not saved. Accounts, Watchlists, alerts and search histories are not copied, and a database that already has products is left alone.
+3. **Website.** Push the project to GitHub. On Render choose **New > Blueprint**, pick the repository, and enter `DATABASE_URL` (the same address) and `QUICKCOMMERCE_API_KEY` when asked. Render creates `JWT_SECRET` itself.
+4. **Administrator.** Sign up on the online site, then run this and paste the address again:
+
+   ```powershell
+   python -m backend.copy_to_cloud --make-admin you@example.com
+   ```
+
+Limits of the free plans: the site sleeps after 15 minutes without visitors, and the next visit takes about a minute. Anyone who signs up can use store API credits. Searches stop at `API_CREDIT_RESERVE` credits; to limit each day as well, add `API_DAILY_CALL_LIMIT` in Render's Environment page. The nightly refresh is off, and would not run while the site is asleep.
 
 ## Demo data
 
@@ -59,6 +79,7 @@ Demo prices are sample values and every demo product is labelled **Sample data**
 ## Tests
 
 ```powershell
+pip install pytest
 python -m pytest tests
 ```
 

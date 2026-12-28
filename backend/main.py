@@ -29,7 +29,7 @@ Base.metadata.create_all(bind=engine)
 with engine.begin() as connection:
     alert_columns = {column["name"] for column in inspect(connection).get_columns("price_alerts")}
     if "triggered_price" not in alert_columns:
-        connection.execute(text("ALTER TABLE price_alerts ADD COLUMN triggered_price FLOAT NULL"))
+        connection.execute(text("ALTER TABLE price_alerts ADD COLUMN triggered_price DECIMAL(12,2) NULL"))
     if "seen" not in alert_columns:
         connection.execute(text("ALTER TABLE price_alerts ADD COLUMN seen BOOLEAN NOT NULL DEFAULT 0"))
     product_columns = {column["name"] for column in inspect(connection).get_columns("products")}

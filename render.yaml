@@ -1,0 +1,23 @@
+# Free hosting on Render (https://render.com). README "Free hosting" has the steps.
+# No secrets here: Render asks for the two "sync: false" values when the site is created.
+services:
+  - type: web
+    name: nexbuy
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r backend/requirements.txt
+    # Render passes the visitor's address in a header; the sign-in limits need it.
+    startCommand: python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: ENVIRONMENT
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: QUICKCOMMERCE_API_KEY
+        sync: false

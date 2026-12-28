@@ -1,10 +1,13 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .config import DEFAULT_CITY
 from .database import Base
+
+# Rupees and paise, as in database/schema.sql. A plain FLOAT keeps only about 6 digits in MySQL (12345.67 -> 12345.7).
+Money = Numeric(12, 2, asdecimal=False)
 
 
 class User(Base):
@@ -52,9 +55,9 @@ class PriceHistory(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
     platform: Mapped[str] = mapped_column(String(100), index=True)
     city: Mapped[str] = mapped_column(String(120), default=DEFAULT_CITY)  # where the store was asked
-    mrp: Mapped[float | None] = mapped_column(Float, nullable=True)
-    selling_price: Mapped[float] = mapped_column(Float)
-    delivery_fee: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mrp: Mapped[float | None] = mapped_column(Money, nullable=True)
+    selling_price: Mapped[float] = mapped_column(Money)
+    delivery_fee: Mapped[float | None] = mapped_column(Money, nullable=True)
     availability: Mapped[str] = mapped_column(String(50), default="unknown")
     observed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -74,10 +77,10 @@ class PriceAlert(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
-    target_price: Mapped[float] = mapped_column(Float)
+    target_price: Mapped[float] = mapped_column(Money)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_triggered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    triggered_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    triggered_price: Mapped[float | None] = mapped_column(Money, nullable=True)
     seen: Mapped[bool] = mapped_column(Boolean, default=False)  # the shopper opened the bell after it was reached
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
