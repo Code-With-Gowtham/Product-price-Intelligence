@@ -2,7 +2,7 @@
 # No secrets here: Render asks for the two "sync: false" values when the site is created.
 services:
   - type: web
-    name: nexbuy-india  # becomes the web address: nexbuy-india.onrender.com
+    name: nexbuy  # keep this: a new name makes Render create a second site
     runtime: python
     plan: free
     region: singapore
