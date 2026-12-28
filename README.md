@@ -35,14 +35,52 @@ Open `http://127.0.0.1:8000`. Swagger is available at `/docs`.
 
 For a local MySQL server, set `DATABASE_URL` in `.env` to `mysql+pymysql://root:YOUR_MYSQL_PASSWORD@127.0.0.1:3306/nexbuy`, replacing `YOUR_MYSQL_PASSWORD` with your local MySQL password. URL-encode reserved characters in the password (for example, `@` as `%40`). Then import `database/schema.sql` and `database/seed.sql`.
 
+## Demo data
+
+Load demo accounts, products, 30 days of price history, Watchlists, alerts and searches into the database set in `.env`:
+
+```powershell
+python -m backend.seed            # add demo data; running it again adds nothing new
+python -m backend.seed --reset    # remove the demo data, then add it again
+python -m backend.seed --remove   # remove the demo data only
+```
+
+| Role  | Email                          | Password           | What it shows |
+|-------|--------------------------------|--------------------|---------------|
+| Admin | `admin@demo.nexbuy.example`    | `NexbuyAdmin@2026` | Admin dashboard and account management (via Profile) |
+| User  | `asha@demo.nexbuy.example`     | `NexbuyDemo@2026`  | 4 Watchlist items, 3 price alerts (1 reached), search history, product picks for milk, atta and earbuds |
+| User  | `vikram@demo.nexbuy.example`   | `NexbuyDemo@2026`  | Laptop, smartwatch, coffee and rice activity, with product picks |
+| User  | `neha@demo.nexbuy.example`     | `NexbuyDemo@2026`  | New account with no activity (empty states) |
+
+These passwords are for local demos only. Set `SEED_ADMIN_PASSWORD` and `SEED_USER_PASSWORD` to use your own; the script refuses the defaults when `ENVIRONMENT=production`.
+
+Demo prices are sample values and every demo product is labelled **Sample data** on the website. Demo products (external ids starting `seed-`) and demo accounts (`@demo.nexbuy.example`) are skipped by the nightly price refresh, including live products a demo account saves, so they never use API quota. One demo listing (OnePlus Nord Buds 3 on Flipkart) is out of stock, to show that out-of-stock prices are never used as the best price or for alerts.
+
+## Tests
+
+```powershell
+python -m pytest tests
+```
+
+`tests/conftest.py` runs every test on a temporary SQLite database and points the store API at a closed local port, so tests never touch your MySQL database or use API quota. The tests replace the QuickCommerce API with a fake.
+
 ## Behavior and limits
 
+- **Price check** (`backend/services/price_check.py`): each store discount is measured again from the lowest MRP NEXBUY has recorded for that product (earlier readings, or the same pack on another store), and recorded prices give “buy now or wait” advice. It uses saved prices only, so it costs no store API credits; with only one day of prices and no matching store, a discount is shown as “not checked yet”. “MRP checked” means no clearly lower MRP was found, not that the MRP is a normal selling price.
+- **City** (`backend/services/cities.py`): shoppers type their city at sign-up and can change it on the Account page (Shopping). Store searches use that city’s location, and Blinkit and Zepto prices are saved per city and only shown, compared or used for alerts there. Amazon and Flipkart prices are shared by all cities. Guests and accounts without a city use Bengaluru. A search asks the stores in one city only, but the same search from another city is a separate paid call. City names and locations come from [GeoNames](https://www.geonames.org) (CC BY 4.0).
+- **Value score** (`backend/services/value_score.py`): 50% customer rating (a Bayesian average, so a few top ratings do not beat many good ones), 30% price against the same kind of product in the results, 20% checked discount. Ratings are customer opinion, not a quality test; products with fewer than 10 ratings get no score. Recommendations rank by relevance first, then the score moves a pick up or down by at most 30%.
+- There is no daily limit on live store searches (`API_DAILY_CALL_LIMIT=0`; set a number to add one). They still stop when only `API_CREDIT_RESERVE` credits are left, need a signed-in shopper, and the same search can be repeated only every `LIVE_REFRESH_COOLDOWN_HOURS` hours.
 - Live product search depends on the configured QuickCommerce API key.
 - Missing API credentials produce an explicit configuration error rather than fake products.
 - Product recommendations use a local TF-IDF content-similarity ranker, seeded by age/gender profile suggestions and tuned from up to 180 days of signed-in searches and product clicks. Anonymous searches are not used for personalization; recommendation scoring runs locally, while search queries are still sent to the configured commerce provider.
 - Shared popular searches and clicked products are eligible as candidates only after signals from at least two other signed-in users; an account's own recent searches and clicked products are excluded from its recommendations.
 - Historical charts should be populated only by timestamped observations from live retrieval.
 - Price alerts can be set from live search offers or the Watchlist. Prices refresh daily at 00:00 UTC for up to 100 distinct tracked queries, prioritizing products in watchlists and active alerts before signed-in searches from the last 30 days. The app must be running and `QUICKCOMMERCE_API_KEY` must be configured. Alerts trigger once when a fresh price reaches the target and are then paused; triggered alerts appear on the Watchlist page.
+- Sign-in is limited to 5 failed attempts per email and 20 per network address in 15 minutes, and sign-up to 10 accounts per address per hour (HTTP 429 with `Retry-After`). Counts are kept in memory, which suits a single server.
+- Sessions last 60 minutes; pages in use renew the session automatically when less than 20 minutes are left.
+- Every response carries a Content-Security-Policy and other security headers. Pages load only their own scripts, with no inline scripts or styles; the API docs at `/docs` are exempt from the CSP.
+- Administrators can search accounts, make or remove administrators, and delete accounts from the admin page. They can't change their own account, and the last administrator can't be removed.
+- Only Amazon, Flipkart, BlinkIt and Zepto offers are kept from search replies. The nightly job also deletes expired cached replies and saves each listing's price once per night.
 - The optional OpenAI integration is not enabled until `OPENAI_API_KEY` is configured.
 
 ## Project Development Progress

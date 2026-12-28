@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta
 
@@ -22,6 +23,14 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(subject: str) -> str:
-    expires = datetime.utcnow() + timedelta(minutes=settings.access_token_minutes)
-    return jwt.encode({"sub": subject, "exp": expires}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+def token_fingerprint(password_hash: str) -> str:
+    """A short keyed code for the current password; it changes when the password does and reveals nothing about it."""
+    return hmac.new(settings.jwt_secret.encode(), password_hash.encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def create_access_token(subject: str, password_hash: str | None = None) -> str:
+    """Pass password_hash so the token stops working when that password is changed."""
+    claims = {"sub": subject, "exp": datetime.utcnow() + timedelta(minutes=settings.access_token_minutes)}
+    if password_hash is not None:
+        claims["pwd"] = token_fingerprint(password_hash)
+    return jwt.encode(claims, settings.jwt_secret, algorithm=settings.jwt_algorithm)

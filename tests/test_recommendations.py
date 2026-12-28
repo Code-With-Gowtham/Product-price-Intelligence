@@ -118,7 +118,7 @@ def test_authenticated_searches_and_product_clicks_feed_recommendations(monkeypa
         with session_factory() as db:
             yield db
 
-    async def fake_group_search(db, query, lat, lon, platforms, pincode=None, limit=30, page=1):
+    async def fake_group_search(db, query, lat, lon, platforms, pincode=None, limit=30, page=1, city=None, saved_only=False):
         return {
             "count": 1,
             "items": [{

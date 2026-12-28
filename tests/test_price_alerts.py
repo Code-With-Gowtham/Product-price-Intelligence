@@ -97,7 +97,7 @@ def test_daily_refresh_includes_search_history_and_watchlist_once(monkeypatch):
 
             called_queries = []
 
-            async def fake_group_search(db, query, lat, lon, platforms, pincode=None, limit=30, page=1):
+            async def fake_group_search(db, query, lat, lon, platforms, pincode=None, limit=30, page=1, fresh=False, city=None, saved_only=False):
                 called_queries.append(query)
                 if query == "Wishlisted camera":
                     return {"items": [_offer("wishlisted-camera", query, 75)], "count": 1}
@@ -108,7 +108,7 @@ def test_daily_refresh_includes_search_history_and_watchlist_once(monkeypatch):
 
             result = asyncio.run(jobs.refresh_daily_prices(db))
 
-            assert result == {"queries": 2, "refreshed": 2}
+            assert result == {"queries": 2, "refreshed": 2, "purged_cache": 0}
             assert set(called_queries) == {"Wishlisted camera", "Wireless headphones"}
             alert = db.query(PriceAlert).filter_by(product_id=wishlisted_product.id).one()
             assert alert.enabled is False
@@ -187,7 +187,7 @@ def test_live_search_persists_products_for_watchlist_and_alert_controls(monkeypa
         db.commit()
         user_id = user.id
 
-    async def fake_group_search(db, query, lat, lon, platforms, pincode=None, limit=30, page=1):
+    async def fake_group_search(db, query, lat, lon, platforms, pincode=None, limit=30, page=1, city=None, saved_only=False):
         return {"items": [_offer("search-result-1", "Sample headphones", 99)], "count": 1}
 
     monkeypatch.setattr(products_router, "group_search", fake_group_search)

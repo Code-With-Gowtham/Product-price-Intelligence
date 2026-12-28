@@ -1,1 +1,84 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7fb"><title>Price history — NEXBUY</title><link rel="stylesheet" href="/css/styles.css?v=20"></head><body><header class="topbar"><a class="brand" href="/" aria-label="NEXBUY home"><span class="brand-mark">N</span><span>NEXBUY</span></a><nav class="main-nav" aria-label="Main navigation"><a href="/">Discover</a><a href="/search.html">Compare prices</a><a href="/wishlist.html">Watchlist</a><a href="/basket.html">Basket</a><a href="/assistant.html">Assistant</a></nav><div class="top-actions"><a class="icon-link" href="/analytics.html">Insights</a><div id="authActions"></div></div></header><main class="content"><div class="page-intro"><p class="eyebrow">PRICE TRACKER</p><h1>Price history</h1><p class="page-lead">Charts contain only timestamped observations collected from live sources.</p></div><canvas id="historyChart" height="180"></canvas></main><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script src="/js/app.js?v=4"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Track how product prices change over time with NEXBUY.">
+  <title>Price history | NEXBUY</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&amp;text=BENUXY&amp;display=swap">
+  <link rel="stylesheet" href="/css/styles.css?v=98">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="NEXBUY home"><img class="brand-mark" src="/assets/nexbuy-mark.svg?v=2" alt="" width="34" height="34"><span class="brand-name">NEX<span class="brand-accent">BUY</span></span></a>
+      <nav class="main-nav" id="mainNav" aria-label="Main navigation">
+        <a href="/">Discover</a>
+        <a href="/deals.html">Deals</a>
+        <a href="/search.html">Compare prices</a>
+        <a href="/wishlist.html">Watchlist</a>
+        <a href="/basket.html">Basket</a>
+        <a href="/assistant.html">Assistant</a>
+        <a href="/analytics.html" class="nav-mobile-only">Insights</a>
+      </nav>
+      <div class="top-actions">
+        <a class="icon-link" href="/analytics.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#bar-chart"></use></svg><span>Insights</span></a>
+        <div id="authActions"></div>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Open menu"><svg class="icon icon-menu" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#menu"></use></svg><svg class="icon icon-close" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#close"></use></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="content">
+    <div class="page-intro">
+      <p class="eyebrow">Price tracker</p>
+      <h1>Price history</h1>
+      <p class="page-lead">Every price NEXBUY has recorded for a product, store by store, with the date it was seen.</p>
+    </div>
+    <form id="historySearch" class="search-box compact history-search" role="search" aria-label="Find a tracked product">
+      <span class="search-icon" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#search"></use></svg></span>
+      <label class="visually-hidden" for="historyQuery">Find a tracked product</label>
+      <input id="historyQuery" name="q" type="search" placeholder="Find a tracked product, e.g. atta" autocomplete="off" maxlength="200" enterkeyhint="search">
+      <button type="submit"><span>Find</span><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#arrow-right"></use></svg></button>
+    </form>
+    <section id="historyDetail" class="history-detail" aria-live="polite" aria-label="Price history"></section>
+    <section id="historyList" class="history-list" aria-label="Tracked products"></section>
+  </main>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <a class="brand" href="/" aria-label="NEXBUY home"><img class="brand-mark" src="/assets/nexbuy-mark.svg?v=2" alt="" width="34" height="34"><span class="brand-name">NEX<span class="brand-accent">BUY</span></span></a>
+        <p>Search once. Compare everywhere. Buy smarter. Offers from Amazon, Flipkart, Blinkit and Zepto in one view.</p>
+      </div>
+      <nav class="footer-col" aria-labelledby="footer-product">
+        <h2 id="footer-product">Product</h2>
+        <ul>
+          <li><a href="/deals.html">Best deals</a></li>
+          <li><a href="/search.html">Compare prices</a></li>
+          <li><a href="/wishlist.html">Watchlist &amp; alerts</a></li>
+          <li><a href="/basket.html">Basket comparison</a></li>
+          <li><a href="/compare.html">Compare products</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-col" aria-labelledby="footer-account">
+        <h2 id="footer-account">Account</h2>
+        <ul>
+          <li><a href="/profile.html">Your profile</a></li>
+          <li><a href="/assistant.html">Shopping assistant</a></li>
+          <li><a href="/analytics.html">Insights</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; <span data-year>2026</span> NEXBUY. All rights reserved.</span>
+      <span>Prices and availability may vary by store and location.</span>
+    </div>
+  </footer>
+  <script src="/js/app.js?v=91"></script>
+</body>
+</html>

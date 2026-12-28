@@ -1,4 +1,6 @@
-from pydantic import BaseModel, EmailStr, Field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
@@ -7,6 +9,12 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     age: int = Field(ge=13, le=100)
     gender: str = Field(pattern="^(male|female|non_binary|prefer_not_to_say)$")
+    city: str | None = Field(default=None, max_length=120)
+
+    @field_validator("name", "city", mode="before")
+    @classmethod
+    def strip_name(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 class LoginRequest(BaseModel):
@@ -22,11 +30,53 @@ class TokenResponse(BaseModel):
 
 class AlertRequest(BaseModel):
     product_id: int
-    target_price: float = Field(gt=0)
+    # allow_inf_nan=False: an Infinity target was stored and then broke every later /api/alerts response.
+    target_price: float = Field(gt=0, le=10_000_000, allow_inf_nan=False)
+
+
+class CompareRequest(BaseModel):
+    # Two or three basket lines; each line's ids are the same product on different stores.
+    lines: list[list[int]] = Field(min_length=2, max_length=3)
 
 
 class BasketRequest(BaseModel):
-    product_ids: list[int] = Field(min_length=1)
+    # Each line is one basket item; its ids are the same product on different stores.
+    # product_ids (one id per line) is still accepted for older clients.
+    lines: list[list[int]] = Field(default_factory=list, max_length=50)
+    product_ids: list[int] = Field(default_factory=list, max_length=50)
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    message: str = Field(min_length=1, max_length=500)
+
+
+class ProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    age: int | None = Field(default=None, ge=13, le=100)
+    gender: str | None = Field(default=None, pattern="^(male|female|non_binary|prefer_not_to_say)$")
+
+
+AVATAR_COLORS = ("blue", "violet", "green", "amber", "rose", "slate")
+SORT_ORDERS = ("relevance", "value", "price-asc", "price-desc", "rating", "discount")
+
+
+class PreferencesUpdate(BaseModel):
+    avatar_color: Literal["blue", "violet", "green", "amber", "rose", "slate"] | None = None
+    preferred_stores: list[str] | None = Field(default=None, max_length=10)
+    default_sort: Literal["relevance", "value", "price-asc", "price-desc", "rating", "discount"] | None = None
+    in_stock_only: bool | None = None
+    city: str | None = Field(default=None, min_length=1, max_length=120)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class AccountDeleteRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
 
 
 class RecommendationInteractionRequest(BaseModel):
@@ -35,3 +85,11 @@ class RecommendationInteractionRequest(BaseModel):
     brand: str | None = Field(default=None, max_length=200)
     category: str | None = Field(default=None, max_length=200)
     platform: str = Field(min_length=1, max_length=100)
+
+
+class NightlyRefreshUpdate(BaseModel):
+    enabled: bool
+
+
+class RoleUpdateRequest(BaseModel):
+    role: Literal["user", "admin"]

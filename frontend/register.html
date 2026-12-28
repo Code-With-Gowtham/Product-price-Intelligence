@@ -1,2 +1,82 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Register — NEXBUY</title><link rel="stylesheet" href="/css/styles.css?v=20"></head>
-<body><main class="auth-page"><form id="registerForm" class="auth-card"><a class="brand" href="/"><span class="brand-mark">N</span><span>NEXBUY</span></a><h1>Create account</h1><p class="form-intro">Create your account to save products and get relevant recommendations.</p><label>Name<input name="name" autocomplete="name" required></label><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Age<input name="age" type="number" min="13" max="100" inputmode="numeric" required></label><label>Gender<select name="gender" required><option value="">Select gender</option><option value="male">Male</option><option value="female">Female</option><option value="non_binary">Non-binary</option><option value="prefer_not_to_say">Prefer not to say</option></select></label><p class="privacy-note">Age range and gender preference tailor product discovery. Signed-in searches and product clicks help rank recommendations. History is stored with your NEXBUY account; recommendation ranking runs locally, while search queries still go to the configured commerce provider.</p><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label><button type="submit">Create account</button><p id="authStatus" role="status" aria-live="polite"></p><p>Already registered? <a href="/login.html">Sign in</a></p></form></main><script src="/js/app.js?v=5"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Create a free NEXBUY account.">
+  <title>Create account | NEXBUY</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&amp;text=BENUXY&amp;display=swap">
+  <link rel="stylesheet" href="/css/styles.css?v=98">
+</head>
+<body>
+  <main id="main" class="auth-page">
+    <aside class="auth-aside">
+      <a class="brand" href="/" aria-label="NEXBUY home"><img class="brand-mark" src="/assets/nexbuy-mark.svg?v=2" alt="" width="34" height="34"><span class="brand-name">NEX<span class="brand-accent">BUY</span></span></a>
+      <div>
+        <h2>Shop smarter, starting today.</h2>
+        <p>Create a free account to save products, set price alerts and get recommendations that fit you.</p>
+        <ul class="auth-benefits">
+          <li><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#check"></use></svg><span>Compare offers from Amazon, Flipkart, Blinkit and Zepto</span></li>
+          <li><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#check"></use></svg><span>Save products and set price alerts on your Watchlist</span></li>
+          <li><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#check"></use></svg><span>Get recommendations that fit your profile</span></li>
+        </ul>
+      </div>
+      <p class="auth-aside-foot">Prices shown are exactly what each store returns. No made-up numbers.</p>
+    </aside>
+    <div class="auth-main">
+      <form id="registerForm" class="auth-card">
+        <a class="brand brand-mobile" href="/" aria-label="NEXBUY home"><img class="brand-mark" src="/assets/nexbuy-mark.svg?v=2" alt="" width="34" height="34"><span class="brand-name">NEX<span class="brand-accent">BUY</span></span></a>
+        <h1>Create your account</h1>
+        <p class="form-intro">It’s free and takes less than a minute.</p>
+        <p id="authStatus" class="form-status" role="alert"></p>
+        <div class="field">
+          <label for="regName">Full name</label>
+          <input id="regName" name="name" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="regEmail">Email</label>
+          <input id="regEmail" name="email" type="email" autocomplete="email" inputmode="email" required>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="regAge">Age</label>
+            <input id="regAge" name="age" type="number" min="13" max="100" inputmode="numeric" required>
+          </div>
+          <div class="field">
+            <label for="regGender">Gender</label>
+            <select id="regGender" name="gender" required>
+              <option value="">Select</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="non_binary">Non-binary</option>
+              <option value="prefer_not_to_say">Prefer not to say</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="regCity">City</label>
+          <input id="regCity" name="city" autocomplete="address-level2" placeholder="For example, Chennai" required maxlength="120" aria-describedby="regCity-hint">
+          <p class="field-hint city-hint" id="regCity-hint" role="status">You’ll see store prices for this city. You can change it later.</p>
+        </div>
+        <div class="field">
+          <label for="regPassword">Password</label>
+          <div class="password-field">
+            <input id="regPassword" name="password" type="password" autocomplete="new-password" required minlength="8" aria-describedby="regPassword-hint">
+            <button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="regPassword"><svg class="icon icon-show" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#eye"></use></svg><svg class="icon icon-hide" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#eye-off"></use></svg></button>
+          </div>
+          <p class="field-hint" id="regPassword-hint">Use at least 8 characters.</p>
+        </div>
+        <p class="privacy-note"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#shield-check"></use></svg><span>Your age range and gender preference shape the ideas we suggest, and your searches help us pick products for you. Your history stays in your NEXBUY account, and you can clear it at any time on your Account page.</span></p>
+        <button type="submit">Create account</button>
+        <p class="auth-switch">Already registered? <a href="/login.html">Sign in</a></p>
+      </form>
+    </div>
+  </main>
+  <script src="/js/app.js?v=91"></script>
+</body>
+</html>
