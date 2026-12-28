@@ -11,7 +11,7 @@ from sqlalchemy.schema import CreateTable
 
 from backend import copy_to_cloud
 from backend.copy_to_cloud import CopyError, copy_catalogue, make_admin
-from backend.database import Base, connection_settings
+from backend.database import Base, check_hosted_database, connection_settings
 from backend.models import ApiCall, PriceAlert, PriceHistory, Product, SearchHistory, User, Wishlist
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,6 +58,15 @@ def test_a_bad_address_is_never_repeated_in_the_error(address):
     with pytest.raises(ValueError) as error:
         connection_settings(address)
     assert "S3cretPass" not in str(error.value) and error.value.__suppress_context__
+
+
+def test_the_hosted_site_refuses_a_database_that_would_be_wiped(monkeypatch):
+    monkeypatch.delenv("RENDER", raising=False)
+    check_hosted_database("sqlite:///./nexbuy.db")
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(RuntimeError, match="DATABASE_URL is missing"):
+        check_hosted_database("sqlite:///./nexbuy.db")
+    check_hosted_database(TIDB)
 
 
 # --- tables on a new database -----------------------------------------------------------------------------------
@@ -182,6 +191,46 @@ def test_the_tool_accepts_the_certificate_placeholder_tidb_shows(monkeypatch):
     monkeypatch.setattr(copy_to_cloud.getpass, "getpass", lambda prompt: typed)
     url, options = connection_settings(copy_to_cloud._ask_for_address())
     assert dict(url.query) == {} and Path(options["connect_args"]["ssl_ca"]).is_file()
+
+
+def test_the_tool_asks_only_for_the_password_when_given_the_shown_address(databases, monkeypatch, capsys):
+    source, target = databases
+    opened, clipboard = [], []
+    monkeypatch.setattr(copy_to_cloud, "local_engine", source)
+    monkeypatch.setattr(copy_to_cloud, "make_engine", lambda address: opened.append(address) or target)
+    monkeypatch.setattr(copy_to_cloud, "_to_clipboard", lambda text: clipboard.append(text) or True)
+    monkeypatch.setattr(copy_to_cloud.getpass, "getpass", lambda prompt: " p@ss/1 ")
+    assert copy_to_cloud.main(["--address", TIDB.replace("S3cretPass", "<PASSWORD>")]) == 0
+    assert opened == clipboard == [TIDB.replace("S3cretPass", "p%40ss%2F1")]
+    shown = capsys.readouterr()
+    assert "copied and checked" in shown.out and "p%40ss" not in shown.out + shown.err
+
+
+@pytest.mark.parametrize("typed", ["", "<PASSWORD>", "****", TIDB])
+def test_the_tool_refuses_something_that_is_not_the_password(typed, monkeypatch, capsys):
+    monkeypatch.setattr(copy_to_cloud.getpass, "getpass", lambda prompt: typed)
+    assert copy_to_cloud.main(["--address", TIDB.replace("S3cretPass", "<PASSWORD>")]) == 1
+    assert "not the password" in capsys.readouterr().err
+
+
+def test_ctrl_c_and_a_failed_paste_are_explained(monkeypatch, capsys):
+    def pressed_ctrl_c(prompt):
+        raise KeyboardInterrupt
+
+    shown_address = ["--address", TIDB.replace("S3cretPass", "<PASSWORD>")]
+    monkeypatch.setattr(copy_to_cloud.getpass, "getpass", pressed_ctrl_c)
+    assert copy_to_cloud.main(shown_address) == 1
+    assert "nothing was copied" in capsys.readouterr().err
+    monkeypatch.setattr(copy_to_cloud.getpass, "getpass", lambda prompt: "\x16")
+    assert copy_to_cloud.main(shown_address) == 1
+    assert "right-click" in capsys.readouterr().err
+
+
+def test_a_real_password_is_not_accepted_in_the_command(monkeypatch, capsys):
+    monkeypatch.setattr(copy_to_cloud.getpass, "getpass", lambda prompt: pytest.fail("should stop first"))
+    assert copy_to_cloud.main(["--address", TIDB]) == 1
+    shown = capsys.readouterr()
+    assert "Leave <PASSWORD>" in shown.err and "S3cretPass" not in shown.err
 
 
 # --- settings file for Render -----------------------------------------------------------------------------------

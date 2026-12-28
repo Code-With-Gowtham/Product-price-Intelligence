@@ -1,3 +1,5 @@
+import os
+
 import certifi
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL, Engine, make_url
@@ -44,7 +46,14 @@ def _ids_in_order(element, compiler, **kw):
     return compiler.visit_create_table(element, **kw).rstrip() + " /*T![auto_id_cache] AUTO_ID_CACHE=1 */"
 
 
+def check_hosted_database(address: str) -> None:
+    """Render wipes its files at every restart, so accounts saved in a SQLite file there would be lost."""
+    if os.environ.get("RENDER") and make_url(address).get_backend_name() == "sqlite":
+        raise RuntimeError("DATABASE_URL is missing. Add the online database address on Render's Environment page.")
+
+
 engine = make_engine(settings.database_url)
+check_hosted_database(settings.database_url)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 

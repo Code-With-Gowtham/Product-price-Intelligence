@@ -8,7 +8,9 @@ histories stay on this computer. The online database's address is typed in hidde
 """
 import argparse
 import getpass
+import subprocess
 import sys
+from urllib.parse import quote
 
 from sqlalchemy import Engine, func, insert, inspect, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -18,6 +20,7 @@ from .models import ApiCall, PriceHistory, Product, User
 
 COPIED = (Product.__table__, PriceHistory.__table__, ApiCall.__table__)  # products first: prices point to them
 BATCH = 500
+PLACEHOLDER = "<PASSWORD>"  # what TiDB Cloud shows in place of the password
 
 
 class CopyError(Exception):
@@ -72,30 +75,58 @@ def make_admin(target: Engine, email: str) -> str:
     return changed.name
 
 
-def _ask_for_address() -> str:
-    address = getpass.getpass("Online database address (hidden while you paste it): ").strip()
+def _ask_for_address(shown: str | None = None) -> str:
+    """The whole address. When it still says <PASSWORD>, as TiDB Cloud shows it, the password is asked for separately."""
+    if shown and PLACEHOLDER not in shown:
+        # A real password typed in a command would be kept in the terminal's history.
+        raise CopyError(f"Leave {PLACEHOLDER} in the address. The password is asked for separately, hidden.")
+    address = (shown or getpass.getpass("Online database address (hidden while you paste it): ")).strip()
     if not address.startswith(("mysql://", "mysql+pymysql://")):
         raise CopyError("That is not a MySQL address. It should start with mysql://")
+    if PLACEHOLDER in address:
+        password = getpass.getpass("Online database password (hidden while you paste it): ").strip()
+        if not password.isprintable():
+            raise CopyError("The paste did not work. Run the command again and right-click in the terminal to paste.")
+        if not password or "://" in password or any(letter in password for letter in "<>* "):
+            raise CopyError("That is not the password. Copy only the password from TiDB Cloud, then try again.")
+        address = address.replace(PLACEHOLDER, quote(password, safe=""))
     main_part = address.split("?")[0]  # the certificate path after "?" is not used, so a placeholder there is fine
     if "<" in main_part or "*" in main_part:
         raise CopyError("The address still has a placeholder in it. Put in the real password first.")
     return address
 
 
+def _to_clipboard(text: str) -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        return subprocess.run(["clip"], input=text.encode("ascii"), timeout=10).returncode == 0
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return False
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.copy_to_cloud", description="Prepare the online database.")
     parser.add_argument("--make-admin", metavar="EMAIL", help="make this online account an administrator")
+    parser.add_argument("--address", help=f"the address as TiDB Cloud shows it, with {PLACEHOLDER} still in it")
     options = parser.parse_args(arguments)
     target = None
     try:
-        target = make_engine(_ask_for_address())
+        address = _ask_for_address(options.address)
+        target = make_engine(address)
         if options.make_admin:
             print(f"{make_admin(target, options.make_admin)} is now an administrator on the online site.")
         else:
-            print("Copying products and prices...")
+            print("Copying products and prices...", flush=True)
             for name, count in copy_catalogue(local_engine, target).items():
                 print(f"  {name.replace('_', ' ')}: {count:,} copied and checked")
             print("Done. No accounts, Watchlists, alerts or search histories were copied.")
+            if options.address and _to_clipboard(address):
+                print("The full address, with the password, is on your clipboard. Paste it into DATABASE_URL on Render.")
+    except KeyboardInterrupt:
+        print("\nStopped: Ctrl+C closes the tool, so nothing was copied. Run the command again; "
+              "at the password question, right-click to paste, then press Enter.", file=sys.stderr)
+        return 1
     except (CopyError, ValueError) as error:
         print(f"Stopped: {error}", file=sys.stderr)
         return 1
