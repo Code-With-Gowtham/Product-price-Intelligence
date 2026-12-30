@@ -3316,3 +3316,18 @@ body {
   .answer-offers .answer-store { flex-basis: 74px; }
 }
 @media (prefers-reduced-motion: reduce) { .chat { scroll-behavior: auto; } .chat-answer { animation: none; } }
+
+/* ---------- Home: places kept while data loads, so nothing jumps ---------- */
+.hero-deal { min-height: 128px; }
+.hero-deal-loading { gap: 12px; }
+.hero-deal-loading .skeleton, .check-example .skeleton { margin: 0; }
+.hero-deal-media.skeleton, .check-example-head .offer-media.skeleton, .member-watch-media.skeleton { background: linear-gradient(90deg, #edf1f7 25%, #f6f8fc 50%, #edf1f7 75%); background-size: 200% 100%; }
+.check-compare > .skeleton { height: 48px; }
+div.check-example .check-example-why { display: grid; gap: 10px; min-height: 42px; }
+.pick-skeletons { grid-column: 1 / -1; width: 100%; }
+.pick-skeletons .pick-media .skeleton { height: 100%; border-radius: 0; }
+.pick-skeletons .pick-body { min-height: 190px; gap: 12px; }
+.member-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.member-error p { margin: 0; color: var(--color-text-2); }
+@media (max-width: 560px) { .hero-deal { min-height: 176px; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

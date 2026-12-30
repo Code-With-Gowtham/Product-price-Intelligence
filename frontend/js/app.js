@@ -99,6 +99,19 @@ function showToast(message, tone = "info") {
   }, 4200);
 }
 
+// Reading data for the home page: the free host can drop a request while it wakes up, so those are tried again.
+async function fetchAgain(url) {
+  for (const wait of [1500, 4000, 0]) {
+    try {
+      const response = await fetch(url, {headers: authHeader});
+      if (!wait || ![502, 503, 504].includes(response.status)) return response;
+    } catch (error) {
+      if (!wait) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, wait));
+  }
+}
+
 async function readJson(response) {
   try {
     return await response.json();
@@ -781,9 +794,12 @@ async function loadPriceCheckSection() {
   const section = document.getElementById("priceCheckSection");
   if (!section) return;
   try {
-    const response = await fetch("/api/price-check", {headers: authHeader});
+    const response = await fetchAgain("/api/price-check");
     const data = await readJson(response);
-    if (!response.ok || !data.examples || !data.examples.length) return;
+    if (!response.ok || !data.examples || !data.examples.length) {
+      section.hidden = true;
+      return;
+    }
     document.getElementById("priceCheckExamples").innerHTML = data.examples.map(item => {
       const imageUrl = safeExternalUrl(item.image_url);
       return `
@@ -801,9 +817,8 @@ async function loadPriceCheckSection() {
         </a></li>`;
     }).join("");
     document.getElementById("priceCheckCount").innerHTML = `<strong>${Number(data.checked).toLocaleString("en-IN")}</strong> of ${Number(data.discounts).toLocaleString("en-IN")} discounts checked so far. <strong>${data.smaller}</strong> ${data.smaller === 1 ? "is" : "are"} smaller than shown.`;
-    section.hidden = false;
   } catch {
-    // The rest of the home page works without this section.
+    section.hidden = true;  // the rest of the home page works without this section
   }
 }
 
@@ -1631,7 +1646,11 @@ function signOut() {
 
 /* ---------- Recommendations ---------- */
 
-async function loadRecommendations() {
+function pickSkeletons(count) {
+  return `<div class="pick-grid pick-skeletons" aria-hidden="true">${`<div class="pick-card"><div class="pick-media"><span class="skeleton"></span></div><div class="pick-body"><span class="skeleton w-40"></span><span class="skeleton w-80"></span><span class="skeleton w-80"></span><span class="skeleton price-sk"></span></div></div>`.repeat(count)}</div>`;
+}
+
+async function loadRecommendations(otherParts = null) {
   const section = document.getElementById("recommendationSection");
   const grid = document.getElementById("recommendationGrid");
   if (!section || !grid) return;
@@ -1655,10 +1674,17 @@ async function loadRecommendations() {
     section.hidden = resultsShown();
     return;
   }
+  const home = Boolean(document.getElementById("memberStrip"));
+  if (home) {
+    grid.classList.remove("idea-chips-grid");
+    grid.innerHTML = `<p class="visually-hidden" role="status">Loading your picks</p>${pickSkeletons(4)}`;
+    section.hidden = false;
+    await otherParts;  // the picks take the server longest, so the quick parts of the page go first
+  }
   try {
-    const response = await fetch("/api/recommendations", {headers: authHeader});
+    const response = await fetchAgain("/api/recommendations");
     if (response.status === 401) return expireSession();
-    if (!response.ok) throw new Error(`Recommendations could not be loaded (HTTP ${response.status}).`);
+    if (!response.ok) throw new Error("The site may still be waking up. Please try again in a moment.");
     const data = await response.json();
     if (!Array.isArray(data.items)) throw new Error("The recommendation response was invalid.");
     grid.classList.toggle("idea-chips-grid", data.items.length > 0);
@@ -1681,7 +1707,8 @@ async function loadRecommendations() {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Please try again later.";
-    grid.innerHTML = `<article class="recommendation-error"><span class="rec-label">${icon("alert-circle")}Recommendations unavailable</span><h3>Could not load your suggestions</h3><p>${escapeHtml(message)}</p></article>`;
+    grid.innerHTML = `<article class="recommendation-error"><span class="rec-label">${icon("alert-circle")}Recommendations unavailable</span><h3>Could not load your suggestions</h3><p>${escapeHtml(message)}</p><button type="button" class="button button-secondary" data-retry>Try again</button></article>`;
+    grid.querySelector("[data-retry]").addEventListener("click", () => void loadRecommendations());
     section.hidden = resultsShown();
   }
 }
@@ -3684,10 +3711,13 @@ async function loadHeroDeal() {
   const card = document.getElementById("heroDeal");
   if (!card) return;
   try {
-    const response = await fetch("/api/deals/top", {headers: authHeader});
+    const response = await fetchAgain("/api/deals/top");
     const data = await readJson(response);
     const deal = response.ok && data ? data.deal : null;
-    if (!deal) return;
+    if (!deal) {
+      card.hidden = true;
+      return;
+    }
     const fell = deal.kind === "price_drop";
     const imageUrl = safeExternalUrl(deal.image_url);
     const store = storeLabels[deal.platform] || deal.platform;
@@ -3701,7 +3731,6 @@ async function loadHeroDeal() {
       </span>
       <span class="hero-deal-more"><strong>${Number(data.count).toLocaleString("en-IN")}${data.more ? "+" : ""}</strong><span>${data.count === 1 ? "deal" : "deals"} found</span>${icon("arrow-right")}</span>
       <span class="visually-hidden">: ${escapeHtml(store)}. See all of today’s deals</span>`;
-    card.hidden = false;
   } catch (error) {
     card.hidden = true;  // the card is a bonus: the search still works without it
   }
@@ -4009,6 +4038,13 @@ async function deleteAdminUser(button, id, name) {
 
 /* ---------- Home: what a signed-in shopper needs first ---------- */
 
+const memberSkeleton = `
+  <div class="member-head"><h2 id="member-title">Welcome back</h2><p class="visually-hidden" role="status">Loading your Watchlist and searches</p></div>
+  <div class="member-grid" aria-hidden="true">
+    <div class="member-card"><span class="skeleton title"></span><span class="skeleton w-80"></span><span class="skeleton w-40"></span></div>
+    <div class="member-card"><div class="member-card-head"><span class="skeleton title"></span></div><div class="member-watch-list">${`<div class="member-watch"><span class="skeleton member-watch-media"></span><span class="skeleton w-80"></span></div>`.repeat(3)}</div></div>
+  </div>`;
+
 async function loadMemberStrip() {
   const section = document.getElementById("memberStrip");
   const inner = document.getElementById("memberStripInner");
@@ -4016,15 +4052,18 @@ async function loadMemberStrip() {
   // The personal picks come right after this strip, above the general "how it works" sections.
   const picks = document.getElementById("recommendationSection");
   if (picks) section.after(picks);
+  inner.innerHTML = memberSkeleton;
+  section.hidden = false;
   try {
     const [meResponse, summaryResponse, wishlistResponse, alertsResponse] = await Promise.all([
-      fetch("/api/auth/me", {headers: authHeader}),
-      fetch("/api/auth/me/summary", {headers: authHeader}),
-      fetch("/api/wishlist", {headers: authHeader}),
-      fetch("/api/alerts", {headers: authHeader}),
+      fetchAgain("/api/auth/me"),
+      fetchAgain("/api/auth/me/summary"),
+      fetchAgain("/api/wishlist"),
+      fetchAgain("/api/alerts"),
     ]);
-    if ([meResponse, summaryResponse, wishlistResponse, alertsResponse].some(response => response.status === 401)) return;
-    if (![meResponse, summaryResponse, wishlistResponse, alertsResponse].every(response => response.ok)) return;
+    const responses = [meResponse, summaryResponse, wishlistResponse, alertsResponse];
+    if (responses.some(response => response.status === 401)) return expireSession();
+    if (!responses.every(response => response.ok)) throw new Error("Part of the account could not be loaded.");
     const [me, summary, wishlist, alerts] = await Promise.all([meResponse.json(), summaryResponse.json(), wishlistResponse.json(), alertsResponse.json()]);
     const firstName = String(me.name || "").trim().split(/\s+/)[0];
     const recent = summary.recent_searches || [];
@@ -4066,9 +4105,11 @@ async function loadMemberStrip() {
             : `<p class="muted">Save a product while comparing prices to follow its price here.</p>`}
         </div>
       </div>`;
-    section.hidden = false;
   } catch {
-    // The rest of the home page works without this strip.
+    inner.innerHTML = `
+      <div class="member-head"><h2 id="member-title">Welcome back</h2></div>
+      <div class="member-card member-error" role="alert"><p>Your Watchlist and recent searches didn’t load. The site may still be waking up.</p><button type="button" class="button button-secondary" data-retry>Try again</button></div>`;
+    inner.querySelector("[data-retry]").addEventListener("click", () => void loadMemberStrip());
   }
 }
 
@@ -4107,11 +4148,8 @@ setupSearchFilters();
 setupSearchStores();
 setupDeals();
 setupCardPanels();
-loadHeroDeal();
-loadPriceCheckSection();
 setupSearchHint();
-loadMemberStrip();
-loadRecommendations();
+loadRecommendations(Promise.allSettled([loadHeroDeal(), loadPriceCheckSection(), loadMemberStrip()]));
 loadProfile();
 loadWishlist();
 loadAnalytics();
