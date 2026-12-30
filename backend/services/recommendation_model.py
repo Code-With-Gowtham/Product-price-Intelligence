@@ -4,8 +4,6 @@ from math import log1p
 import re
 from typing import Any
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -28,6 +26,14 @@ _MIN_PRODUCT_SIMILARITY = 0.2     # the product must clearly share words with on
 _MAX_PICKS_PER_REASON = 2
 _VALUE_PULL = 0.6                 # a value score of 0 / 50 / 100 multiplies the match by 0.7 / 1.0 / 1.3
 _SAME_PRODUCT = 80                # product_matching confidence for "same product, other store"
+
+
+def _text_similarity():
+    """scikit-learn, loaded at the first use: it takes longer to load than the rest of NEXBUY together, and
+    the free host starts the site again after every quiet spell, with a visitor waiting."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+    return TfidfVectorizer, cosine_similarity
 
 
 def personalized_queries(age: int | None, gender: str | None) -> list[dict[str, str]]:
@@ -238,6 +244,7 @@ def build_recommendations(db: Session, user: User, limit: int = 6) -> dict[str, 
             )
             for candidate in candidates
         ]
+        TfidfVectorizer, cosine_similarity = _text_similarity()
         vectorizer = TfidfVectorizer(
             ngram_range=(1, 2),
             token_pattern=_MATCH_TOKENS,
@@ -367,6 +374,7 @@ def suggest_tracked_products(
     owned = [_listing(product) for product in db.query(Product).filter(Product.id.in_(owned_ids))] if owned_ids else []
 
     documents = [" ".join(v for v in (p.name, p.brand, p.category) if v) for p, _ in rows]
+    TfidfVectorizer, cosine_similarity = _text_similarity()
     vectorizer = TfidfVectorizer(token_pattern=_MATCH_TOKENS, strip_accents="unicode", sublinear_tf=True)
     vectors = vectorizer.fit_transform([_with_compounds(text) for text in documents + [text for text, _, _, _ in signals]])
     similarities = cosine_similarity(vectors[:len(rows)], vectors[len(rows):])

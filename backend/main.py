@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 
-from .config import DEFAULT_CITY
+from .config import DEFAULT_CITY, settings
 from .database import Base, engine
 from .routers import auth, other, products
 from .scheduler.jobs import scheduler
@@ -93,7 +93,20 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(name, value)
     if not request.url.path.startswith(_DOCS_PATHS):
         response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    cache = _browser_cache(request.url.path, response.status_code)
+    if cache:
+        response.headers.setdefault("Cache-Control", cache)
     return response
+
+
+def _browser_cache(path: str, status: int) -> str | None:
+    """On the hosted site a browser keeps the design files for a day instead of asking again on every page.
+    Pages themselves are always checked, and they name the version of the CSS and script they need."""
+    if settings.environment != "production" or status not in (200, 304) or path.startswith("/api/"):
+        return None
+    if path.startswith(("/css/", "/js/", "/assets/")) or path == "/favicon.svg":
+        return "public, max-age=86400"
+    return "no-cache"
 
 
 def _json_safe(value):
@@ -119,7 +132,7 @@ app.include_router(products.router)
 app.include_router(other.router)
 
 @app.get("/api/health")
-def health():
+async def health():  # async: it answers even while every worker thread is busy, so the host sees a live site
     return {"status": "healthy", "service": "NEXBUY"}
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"

@@ -1,4 +1,7 @@
 import logging
+from threading import Lock
+from time import monotonic
+from weakref import WeakKeyDictionary
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
@@ -27,6 +30,30 @@ logger = logging.getLogger(__name__)
 PAUSED_MESSAGE = "Live prices are paused for now."
 
 
+_REMEMBER_SECONDS = 300
+_remembered: WeakKeyDictionary = WeakKeyDictionary()  # database engine -> {(name, city): (time, state, result)}
+_remember_lock = Lock()
+
+
+def _remember(db: Session, name: str, city: str, build):
+    """The home page parts read every recorded price, but change only when a price or product is saved. The last
+    result is reused for five minutes, unless something was saved since. One request at a time works it out."""
+    # Read before waiting: whoever holds the lock then already has its database connection.
+    state = (tuple(db.query(func.count(PriceHistory.id), func.max(PriceHistory.id),
+                            func.max(PriceHistory.observed_at)).one()),
+             tuple(db.query(func.count(Product.id), func.max(Product.id)).one()))
+    with _remember_lock:
+        kept = _remembered.setdefault(db.get_bind(), {})
+        found = kept.get((name, city))
+        if found and found[1] == state and monotonic() - found[0] < _REMEMBER_SECONDS:
+            return found[2]
+        result = build()
+        if len(kept) >= 50:
+            kept.clear()
+        kept[(name, city)] = (monotonic(), state, result)
+        return result
+
+
 @router.get("/platforms")
 def platforms():
     return {"platforms": PLATFORMS}
@@ -52,14 +79,17 @@ def deals(db: Session = Depends(get_db), city: str = Depends(get_city)):
 @router.get("/deals/top")
 def deal_of_the_moment(db: Session = Depends(get_db), city: str = Depends(get_city)):
     """One deal for the home page, without sending the whole list."""
-    found = build_deals(db, city)
-    return {"deal": top_deal(found["deals"]), "count": found["count"], "more": found["count"] >= MAX_DEALS}
+    def build():
+        found = build_deals(db, city)
+        return {"deal": top_deal(found["deals"]), "count": found["count"], "more": found["count"] >= MAX_DEALS}
+
+    return _remember(db, "top deal", city, build)
 
 
 @router.get("/price-check")
 def price_check_summary(db: Session = Depends(get_db), city: str = Depends(get_city)):
     """How many store discounts NEXBUY could check, and the clearest ones that are smaller than they look."""
-    return build_check_summary(db, city=city)
+    return _remember(db, "price check", city, lambda: build_check_summary(db, city=city))
 
 
 @router.get("/products/search")
