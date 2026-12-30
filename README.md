@@ -100,7 +100,7 @@ python -m pytest tests
 - Historical charts should be populated only by timestamped observations from live retrieval.
 - Price alerts can be set from live search offers or the Watchlist. Prices refresh daily at 00:00 UTC for up to 100 distinct tracked queries, prioritizing products in watchlists and active alerts before signed-in searches from the last 30 days. The app must be running and `QUICKCOMMERCE_API_KEY` must be configured. Alerts trigger once when a fresh price reaches the target and are then paused; triggered alerts appear on the Watchlist page.
 - Sign-in is limited to 5 failed attempts per email and 20 per network address in 15 minutes, and sign-up to 10 accounts per address per hour (HTTP 429 with `Retry-After`). Counts are kept in memory, which suits a single server.
-- Sessions last 60 minutes; pages in use renew the session automatically when less than 20 minutes are left.
+- Sessions last 7 days; a visit renews the session automatically once it is more than a day old.
 - Every response carries a Content-Security-Policy and other security headers. Pages load only their own scripts, with no inline scripts or styles; the API docs at `/docs` are exempt from the CSP.
 - Administrators can search accounts, make or remove administrators, and delete accounts from the admin page. They can't change their own account, and the last administrator can't be removed.
 - Only Amazon, Flipkart, BlinkIt and Zepto offers are kept from search replies. The nightly job also deletes expired cached replies and saves each listing's price once per night.

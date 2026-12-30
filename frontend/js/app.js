@@ -1594,8 +1594,8 @@ function setupProfileForms() {
   });
 }
 
-// Sign-ins last 60 minutes. While the page is open and in use, swap the token for a fresh one
-// when it has under 20 minutes left, so active shoppers aren’t signed out mid-task.
+// Sign-ins last 7 days. While the page is open and in use, swap the token for a fresh one
+// once it is more than a day old, so regular visitors stay signed in.
 function tokenExpiry(value) {
   try {
     const part = value.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -1619,7 +1619,7 @@ async function refreshSessionIfNeeded() {
   const current = localStorage.getItem("nexbuy_token");
   if (!current || document.visibilityState !== "visible") return;
   const left = tokenExpiry(current) - Date.now();
-  if (left <= 0 || left > 20 * 60 * 1000) return;
+  if (left <= 0 || left > 6 * 24 * 60 * 60 * 1000) return;  // renewed at most once a day
   try {
     const response = await fetch("/api/auth/refresh", {method: "POST", headers: {"Authorization": `Bearer ${current}`}});
     if (!response.ok) return;

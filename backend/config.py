@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./nexbuy.db"
     jwt_secret: str = "change-this-in-production"
     jwt_algorithm: str = "HS256"
-    access_token_minutes: int = 60
+    access_token_minutes: int = 7 * 24 * 60  # 7 days; a new password ends every older sign-in at once
     quickcommerce_base_url: str = "https://api.quickcommerceapi.com"
     quickcommerce_api_key: str = ""
     openai_api_key: str = ""

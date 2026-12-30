@@ -128,7 +128,7 @@ def _profile(user: User, db: Session | None = None) -> dict:
 @router.post("/refresh", response_model=TokenResponse)
 def refresh(user: User = Depends(get_current_user)):
     """Swap a still-valid token for a fresh one, so active users stay signed in.
-    An expired token is refused: after an hour without activity, people sign in again."""
+    An expired token is refused: after 7 days without a visit, people sign in again."""
     token = create_access_token(str(user.id), user.password_hash)
     return {"access_token": token, "token_type": "bearer", "user": {"id": user.id, "name": user.name, "email": user.email, "role": user.role}}
 
